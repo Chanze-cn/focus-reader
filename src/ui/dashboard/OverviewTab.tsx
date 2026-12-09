@@ -93,7 +93,7 @@ export function OverviewTab({
           value={
             metrics.effectiveWpm === null ? '—' : `${formatDecimal(metrics.effectiveWpm)} 字/分`
           }
-          supporting="最近有样本日的 EWPM 中位数"
+          supporting="周期内 EWPM 中位数"
           delta={percentChange(metrics.effectiveWpm, previousSpeed ?? baselineWpm)}
           compare={metrics.effectiveWpm !== null}
           comparisonLabel={previousSpeed === null ? '较当前基线' : '较上期'}

@@ -267,7 +267,10 @@ export function mountPacerPlayback(
     },
     restart,
     togglePause() {
-      if (mode !== 'playing' && mode !== 'paused') return;
+      if (mode === 'review' || mode === 'finished') {
+        restart();
+        return;
+      }
       setMode(mode === 'playing' ? 'paused' : 'playing');
       synchronize();
     },

@@ -3,7 +3,7 @@ doc_id: KB-04
 title: 本地数据模型与持久化存储规范
 status: ACTIVE
 last_updated: 2026-12-09
-related_reqs: [REQ-001, REQ-002, REQ-003, REQ-004, REQ-005, REQ-006, REQ-007, REQ-008, REQ-009]
+related_reqs: [REQ-001, REQ-002, REQ-003, REQ-004, REQ-005, REQ-006, REQ-007, REQ-008, REQ-009, REQ-010]
 ---
 
 # 04. 本地数据模型与持久化存储规范（Data Model & Storage Schema）
@@ -172,7 +172,7 @@ export interface DailyStat {
 | `analytics-repo.getDiagnosticsReport` | 在只读事务中读取范围内的日汇总、有效会话和其对应的注意力切片，交给纯计算层产出耐力与 Pacer 对比。 |
 | `session-repo.listSessionPage` | 按 `startedAt` 倒序，每页 20 条，以 `(startedAt, id)` 为后续页游标。日期、域名、阅读覆盖率及 Pacer 筛选在仓储层执行。已有记录缺少 Pacer 标记时归入普通阅读。 |
 | `session-repo.getSessionDetail` | 一个只读事务取主记录、按偏移排序的切片及诊断事件。看板订阅 IndexedDB 变更以刷新已打开的复盘。 |
-| 补评和删除 | 补评由后台处理 `SESSION_SUBMIT_RATING`。已结束的历史会话可从看板确认删除，主记录、切片、诊断和对应日汇总在同一个写事务内同步更新。 |
+| 补评和删除 | 补评由后台处理 `SESSION_SUBMIT_RATING`。已结算的历史会话可从看板确认删除。开放记录达到超期阈值时先经后台检查与结算，仍关联阅读标签页的会话保留。删除在同一个写事务内复核结算状态并同步更新主记录、切片、诊断和对应日汇总。 |
 
 ### 1.7 开放会话收口与标签页临时映射
 
@@ -186,7 +186,7 @@ export interface DailyStat {
 
 `settings-store.ts` 将已保存的有效字段合并到默认配置，变更通知订阅者。插件同源视图与后台通过 Web Locks 串行更新配置和规则，普通网页预览可读取默认配置。
 
-HUD 停靠偏好以当前站点的 `hostname` 为键保存在 `fr_user_settings.hudSitePositions`，缺省时使用 `hudDefaultPosition`。后台在设置写锁内合并单站点记录、全局进度条开关和高亮尺高度。通过 `UPDATE_HUD_SETTINGS` 提交的 `rulerHeightPx` 必须为 24–96 的有限数值，校验后取整。内容端订阅设置变更。
+HUD 停靠偏好以当前站点的 `hostname` 为键保存在 `fr_user_settings.hudSitePositions`，缺省时使用 `hudDefaultPosition`。后台在设置写锁内合并单站点记录、全局进度条开关和高亮尺高度。通过 `UPDATE_HUD_SETTINGS` 提交的 `rulerHeightPx` 必须为 24–96 的有限数值，校验后取整。HUD 即时预览高度，滑块停止调整 300ms 后发送一次保存消息。内容端订阅设置变更，刷新或 SPA 切页后使用已保存的全局高度。
 
 合格会话结束时，后台读取最近至多 10 个基线样本，在设置写锁内用 `adaptBaselineWpm` 平滑更新基线。用户关闭自适应时沿用其设置。基线更新携带采样所在的历史重置时间，避免先前排队的更新覆盖还原后的设置。
 

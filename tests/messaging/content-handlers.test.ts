@@ -152,6 +152,27 @@ describe('content tracking lifecycle', () => {
     expect(second?.getSnapshot().status).toBe('COMPLETED');
   });
 
+  it('should renew the focus grace during popup polling and let it expire after polling stops', async () => {
+    const getController = registerContentTracking(context());
+    await vi.advanceTimersByTimeAsync(600);
+    expect(getController()?.getSnapshot().currentState).toBe('FOCUSED');
+    vi.mocked(document.hasFocus).mockReturnValue(false);
+    window.dispatchEvent(new Event('blur'));
+
+    for (let second = 0; second < 6; second += 1) {
+      await expect(
+        chrome.runtime.sendMessage({ type: 'GET_ACTIVE_TAB_STATUS', payload: {} }),
+      ).resolves.toMatchObject({
+        ok: true,
+        data: { snapshot: { currentState: 'FOCUSED', distractedMs: 0 } },
+      });
+      await vi.advanceTimersByTimeAsync(1_000);
+    }
+
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(getController()?.getSnapshot().currentState).toBe('DISTRACTED');
+  });
+
   it('should share page-local assist controls with extension messages and reset them on a new article', async () => {
     const controls = createInPageControls();
     registerContentTracking(context(), { controls });

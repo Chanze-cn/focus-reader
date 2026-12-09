@@ -52,19 +52,21 @@ export function usePacerPlayback({
   useEffect(() => {
     if (suspended) return;
     function onKeyDown(event: KeyboardEvent): void {
-      if (event.repeat || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      if (event.ctrlKey || event.metaKey || event.shiftKey) return;
       const altP = event.altKey && event.code === 'KeyP';
       const space = !event.altKey && event.code === 'Space' && enabled;
-      if ((!altP && !space) || !isReadingShortcut(event)) return;
+      if ((!altP && !space) || !isReadingShortcut(event) || isNativeControlShortcut(event)) return;
 
+      event.preventDefault();
+      if (event.repeat) return;
       if (altP) {
         controls.updateAssist({ pacerEnabled: !controls.getSnapshot().assist.pacerEnabled });
-      } else if (!isNativeControlShortcut(event)) {
+      } else {
         togglePause();
       }
     }
 
-    window.addEventListener('keydown', onKeyDown, { passive: true });
+    window.addEventListener('keydown', onKeyDown, { passive: false });
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [controls, enabled, suspended, togglePause]);
 

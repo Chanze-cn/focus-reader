@@ -11,21 +11,21 @@ interface ReadingRulerProps {
 
 export function ReadingRuler({ heightPx, dimOpacity }: ReadingRulerProps): ReactElement {
   const layer = useRef<HTMLDivElement>(null);
+  const center = useRef(window.innerHeight / 2);
 
   useEffect(() => {
     const element = layer.current;
     if (!element) return;
     const listeners = new AbortController();
     const options = { passive: true, signal: listeners.signal };
-    let center = window.innerHeight / 2;
     let frame: number | undefined;
 
     function paint(): void {
       frame = undefined;
       const maxTop = Math.max(window.innerHeight - heightPx, 0);
-      const top = Math.min(maxTop, Math.max(center - heightPx / 2, 0));
+      const top = Math.min(maxTop, Math.max(center.current - heightPx / 2, 0));
       element?.style.setProperty('--fr-ruler-top', top + 'px');
-      center = top + Math.min(window.innerHeight, heightPx) / 2;
+      center.current = top + Math.min(window.innerHeight, heightPx) / 2;
     }
 
     function queuePaint(): void {
@@ -35,7 +35,7 @@ export function ReadingRuler({ heightPx, dimOpacity }: ReadingRulerProps): React
     window.addEventListener(
       'mousemove',
       (event) => {
-        center = event.clientY;
+        center.current = event.clientY;
         queuePaint();
       },
       options,
@@ -46,7 +46,7 @@ export function ReadingRuler({ heightPx, dimOpacity }: ReadingRulerProps): React
       (event) => {
         if (
           (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') ||
-          event.altKey ||
+          !event.altKey ||
           event.ctrlKey ||
           event.metaKey ||
           event.shiftKey ||
@@ -55,10 +55,11 @@ export function ReadingRuler({ heightPx, dimOpacity }: ReadingRulerProps): React
         )
           return;
 
-        center += event.key === 'ArrowUp' ? -8 : 8;
+        event.preventDefault();
+        center.current += event.key === 'ArrowUp' ? -8 : 8;
         queuePaint();
       },
-      options,
+      { passive: false, signal: listeners.signal },
     );
     paint();
 

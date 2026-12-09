@@ -1,4 +1,5 @@
-import type { ReactElement, Ref } from 'react';
+import { useState, type ReactElement, type Ref } from 'react';
+import { X } from 'lucide-react';
 import { MAX_PACER_WPM, MIN_PACER_WPM } from '@/core/pacer/pacer-engine';
 import type { PacerMode } from './pacer-playback';
 
@@ -13,6 +14,28 @@ interface PacerControlsProps {
 
 export function PacerOverlay({ ref }: { ref: Ref<HTMLDivElement> }): ReactElement {
   return <div ref={ref} className="fr-pacer-highlight" aria-hidden="true" hidden />;
+}
+
+export function PacerReviewPrompt({
+  onResume,
+  suspended,
+}: {
+  onResume: () => void;
+  suspended: boolean;
+}): ReactElement | null {
+  const [dismissed, setDismissed] = useState(false);
+  if (dismissed) return null;
+  return (
+    <div className="fr-hud-panel fr-pacer-review">
+      <span role="status">回看已暂停</span>
+      <button type="button" disabled={suspended} onClick={onResume}>
+        从此段继续
+      </button>
+      <button type="button" aria-label="关闭回看提示" onClick={() => setDismissed(true)}>
+        <X size={14} aria-hidden="true" />
+      </button>
+    </div>
+  );
 }
 
 export function PacerControls({
@@ -53,7 +76,7 @@ export function PacerControls({
           </button>
         )}
         <button type="button" disabled={suspended} onClick={onRestart}>
-          {mode === 'review' ? '从此段继续' : '从当前段开始'}
+          从当前段开始
         </button>
       </div>
     </div>

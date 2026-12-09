@@ -30,7 +30,7 @@ max_lines_budget: 200
 2. **Shadow DOM 绝对隔离**：页面内所有浮层（3px 进度条、HUD 胶囊、自评卡片、Reading Ruler、Pacer）**必须**用 WXT `createShadowRootUi` 挂载在独立 Shadow Root 内，全屏观影（`fullscreenElement`）与打印（`@media print`）自动隐藏。
 3. **可逆排版净化唯一例外**：仅「防串行排版净化」可在正文根节点加 `[data-fr-clean-typography="active"]`，关闭时必须 **100% 无痕还原 DOM**。
 4. **`src/core/` 纯洁性铁律**：`src/core/**` 纯领域算法层**严禁**导入 `react`、`src/ui/*` 或直接读写 `Dexie`，单测覆盖率 `>= 85%`。
-5. **零卡顿 `<1% CPU` 预算**：所有 `scroll/wheel/mousemove/keydown` 监听必须带 `{ passive: true }`；段落可见性用 `IntersectionObserver`（活跃视口带 `10% ~ 80%`）；状态机固定 **1000ms** 离散 Tick。
+5. **零卡顿 `<1% CPU` 预算**：信号采集监听必须带 `{ passive: true }`，显式快捷键只在匹配且焦点允许时拦截默认行为；段落可见性用 `IntersectionObserver`（活跃视口带 `10% ~ 80%`）；状态机固定 **1000ms** 离散 Tick。
 6. **等宽防抖与防串行排版**：所有动态时长、百分比、WPM 数字强制加 `tabular-nums`；多行文本一律 `text-left`（**禁用** `text-justify`）。
 7. **温和清爽非惩罚配色**：遵循 `STD-04` 薄荷青清爽风，**禁用**刺眼警报红（`#FF0000`）标记分心或卡顿。
 8. **零隐私越界**：零外部网络请求；默认**不保存网页全文原文**（仅存标题、规范化 URL、域名、字数及卡顿段落前 48 字脱敏摘要）。
@@ -58,6 +58,7 @@ max_lines_budget: 200
 | **基线滑动更新** | `baselineWpm` | 近 10 篇有效会话（评过分则需 `>=3星`）`focusedWpm` 中位数：`round(0.7*old + 0.3*median)` |
 | **Pacer 训练配速** | `pacerTargetWpm` | 默认推荐 `round(baselineWpm * (1 + pacerStepIncrementRatio))`（默认 `+8%`），限制到 `80–800`。`<=45` 字整段推进，长段按视觉行拆分。每步 `(segmentWords / targetWpm) * 60000`，段尾另加 `250ms`，句末标点段尾加 `400ms`。 |
 | **Pacer 跟随与训练标记** | `pacerTargetWpm` / `isPacerUsed` | 引导行低于视口 `75%` 时可滚至 `30%`。连续上滚 `>=140px` 暂停回看。可见且实际播放累计 `>15s` 后，心跳携带目标配速，后台持久化训练标记。 |
+| **看板周期有效速度** | `OverviewMetrics.effectiveWpm` | 非空 `DailyStat.medianEffectiveWpm` 的周期中位数，偶数样本取中间两值均值，零样本返回 `null`。 |
 
 ---
 
@@ -79,9 +80,9 @@ max_lines_budget: 200
 
 ## 5. 跨端消息总线速查 `<!-- @ai-card: messaging -->`
 - **通用 Background 路由**。`PING` 校验连接，`OPEN_DASHBOARD` 复用看板标签，`GET_TODAY_SUMMARY` 汇总当日指标。
-- **CS -> Background**。`SESSION_START` 确定基线，`SESSION_HEARTBEAT` 每 5 秒或状态变化时保存累计计数及未确认增量，`SESSION_SUBMIT_RATING` 可合并心跳并返回当次有效 WPM，`SESSION_END` 含最终增量并丢弃 `<5s && <20字` 的会话。`UPDATE_HUD_SETTINGS` 合并站点停靠位置、全局进度条开关和全局 `rulerHeightPx`（24–96，校验后取整）。
-- **Dashboard -> Background**。`RECONCILE_STALE_SESSIONS` 在首次加载时触发会话收口。
-- **Popup -> CS / Background**。Popup 每 1 秒查询 `GET_ACTIVE_TAB_STATUS` 和 `GET_TODAY_SUMMARY`。`MANUAL_TOGGLE_TRACKING` 直接控制页面会话，`UPDATE_INPAGE_ASSIST` 更新内容端共享开关与折叠状态。`SITE_RULE_UPDATED` 使当前页重读已保存规则。有效策略为 `BLOCK` 时结束会话并隐藏 HUD。
+- **CS -> Background**。`SESSION_START` 确定基线，`SESSION_HEARTBEAT` 每 5 秒或状态变化时保存累计计数及未确认增量，`SESSION_SUBMIT_RATING` 可合并心跳并返回当次有效 WPM，`SESSION_END` 含最终增量并丢弃 `<5s && <20字` 的会话。`UPDATE_HUD_SETTINGS` 合并站点停靠位置、全局进度条开关和全局 `rulerHeightPx`（24–96，校验后取整）。HUD 滑块实时预览，防抖 300ms 后保存。
+- **Dashboard -> Background**。`RECONCILE_STALE_SESSIONS` 在首次渲染前触发会话收口。确认删除开放的超期记录前再结算，关联已打开标签页的会话保留。
+- **Popup -> CS / Background**。Popup 每 1 秒查询 `GET_ACTIVE_TAB_STATUS` 和 `GET_TODAY_SUMMARY`。内容端每次状态查询刷新 3 秒窗口失焦豁免。`MANUAL_TOGGLE_TRACKING` 直接控制页面会话，`UPDATE_INPAGE_ASSIST` 更新内容端共享开关与折叠状态。`SITE_RULE_UPDATED` 使当前页重读已保存规则。有效策略为 `BLOCK` 时结束会话并隐藏 HUD。
 
 ---
 
@@ -89,6 +90,7 @@ max_lines_budget: 200
 - **表面/文字 (Light | Warm-Paper | Dark)**：`--fr-bg-app` (`#F8FAFC` | `#F7F4EE` | `#0B1120`) · `--fr-bg-surface` (`#FFFFFF` | `#FCFBF8` | `#111827`) · `--fr-border-default` (`#E2E8F0` | `#E5E0D5` | `#1F2937`) · `--fr-text-primary` (`#0F172A` | `#1C1917` | `#F1F5F9`)
 - **四态语义色**：`FOCUSED` 薄荷青 `#0D9488 / #14B8A6` · `SKIMMING` 天蓝 `#0284C7 / #38BDF8` · `STALLED` 温和琥珀 `#D97706 / #F59E0B` · `DISTRACTED` 静谧灰 `#94A3B8`
 - **复盘色带**：专注、扫读和卡顿复用 `--fr-hud-*`。分心使用 `--fr-timeline-distracted`（浅色 `#CBD5E1`，深色沿用分心状态色）。
+- **阅读快捷键**：`Alt+P` 切换 Pacer。启用时 `Space` 暂停/继续，回看或结束时从当前段重启。高亮尺用 `Alt+↑/↓` 移动 `8px`。
 - **组件形态**：看板卡片 `rounded-xl` (`12px`) + `1px` 细边框**无阴影**；Popup 固定宽 `360px`；顶部进度条高 `3px`；胶囊 HUD 高 `32px`，极简圆环 `28px`，详情抽屉宽 `272px`。
 - **控件美学红线（`STD-04` §4.1）**：禁用裸原生 `<select>` / `<input type="checkbox">` / `<input type="file">` / `window.confirm()`；短枚举用 `SegmentedControl`，长列表用自定义 `Select`，范围参数用 `Slider`，高危确认用温和琥珀 `ConfirmDialog`，状态回馈用柔底 `AlertBanner`。
 
@@ -116,7 +118,7 @@ max_lines_budget: 200
 | 页面 Shadow HUD & 理解度自评 | `src/ui/hud/ReadingHudRoot.tsx`, `entrypoints/content.tsx`, `src/ui/styles/shadow-ui.css` | `tests/ui/hud/ReadingHudRoot.test.tsx`、`tests/core/tracker/session-controller.test.ts` | `STD-04` §5.1, `KB-03` §6.4, `REQ-004` |
 | 页面辅助开关共享状态 | `src/messaging/inpage-controls.ts#createInPageControls` | `tests/messaging/content-handlers.test.ts` | `KB-02` §2–3, `REQ-004` |
 | 阅读时长与字数格式化 | `src/utils/format.ts` | `tests/utils/format.test.ts` | `REQ-004` |
-| 高亮尺、排版净化与 Pacer 引导层 | `src/ui/assist/*`、`src/hooks/use-pacer-playback.ts` | `tests/ui/assist/*.test.ts`、Chromium 扩展验收 | `STD-04` §5.2, `REQ-006` |
+| 高亮尺、排版净化与 Pacer 引导层 | `src/ui/assist/*`、`src/hooks/use-{pacer-playback,ruler-height}.ts` | `tests/ui/assist/*.test.ts`、`tests/ui/hud/ReadingHudRoot.test.tsx` | `STD-04` §5.2, `REQ-006` |
 | 360px Popup 控制台与今日简报 | `src/ui/popup/*`, `src/hooks/use-popup-controller.ts`, `entrypoints/popup/*` | `tests/ui/popup/App.test.tsx`、`tests/storage/session-repo.test.ts` | `STD-04` §5.3, `KB-02` §3.2, `KB-04` §1.5, `REQ-005` |
-| 全屏看板与单篇时间轴 | `entrypoints/dashboard/App.tsx`、`src/ui/dashboard/{DashboardLayout,AttentionTimelineBar}.tsx` | `tests/ui/dashboard/*.test.tsx` | `KB-02` §3.2、`STD-04` §5.4、`REQ-007` |
+| 全屏看板与单篇时间轴 | `entrypoints/dashboard/{main,App}.tsx`、`src/ui/dashboard/{SessionDetailPanel,SessionReview,AttentionTimelineBar}.tsx` | `tests/ui/dashboard/*.test.tsx` | `KB-02` §3.2、`STD-04` §5.4、`REQ-007` |
 | 阅读偏好、站点规则与备份界面 | `src/ui/dashboard/settings/SettingsAndBackupTab.tsx`（`?tab=settings`） | `tests/ui/dashboard/App.test.tsx`、Chromium 扩展验收 | `KB-02` §3.2、`KB-04` §2–3、`REQ-008` |

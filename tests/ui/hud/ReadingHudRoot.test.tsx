@@ -3,9 +3,15 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createInPageControls } from '@/messaging/inpage-controls';
-import { DEFAULT_USER_SETTINGS } from '@/storage/settings-store';
+import {
+  DEFAULT_USER_SETTINGS,
+  getSettings,
+  subscribeSettings,
+  updateHudSettings,
+} from '@/storage/settings-store';
 import type { ComprehensionScore, LiveSessionSnapshot } from '@/types/domain';
 import { ReadingHudRoot } from '@/ui/hud/ReadingHudRoot';
+import { readerParagraph, stubReaderViewport } from '../../core/tracker/fixtures';
 
 function mockBackgroundReply(data: unknown): void {
   const sendMessage: (message: unknown) => Promise<unknown> = chrome.runtime.sendMessage;
@@ -67,6 +73,7 @@ function createSession(initial: Partial<LiveSessionSnapshot> = {}) {
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   vi.useRealTimers();
 });
 
@@ -166,6 +173,180 @@ describe('in-page reading HUD', () => {
     );
     expect(container.querySelector('.fr-hud')?.getAttribute('data-theme')).toBe('warm-paper');
     expect(screen.queryByRole('progressbar')).toBeNull();
+  });
+
+  it('should cancel Pacer keys only when handled and restart from the visible paragraph', () => {
+    vi.useFakeTimers();
+    stubReaderViewport();
+    const first = readerParagraph(0, 40, 10_000, 250);
+    const second = readerParagraph(1, 40, 10_000, 600);
+    const { controller } = createSession();
+    const controls = createInPageControls();
+    const { container } = render(
+      <ReadingHudRoot
+        controller={{
+          ...controller,
+          article: { rootElement: document.querySelector('article'), paragraphs: [first, second] },
+        }}
+        controls={controls}
+      />,
+    );
+    function press(target: EventTarget, options: KeyboardEventInit): boolean {
+      const event = new KeyboardEvent('keydown', {
+        bubbles: true,
+        cancelable: true,
+        composed: true,
+        ...options,
+      });
+      act(() => {
+        target.dispatchEvent(event);
+      });
+      return event.defaultPrevented;
+    }
+
+    const space = { code: 'Space' };
+    const altP = { altKey: true, code: 'KeyP' };
+    expect(press(document.body, space)).toBe(false);
+    expect(press(document.body, altP)).toBe(true);
+    const overlay = container.querySelector<HTMLElement>('.fr-pacer-highlight')!;
+    expect(overlay.dataset.mode).toBe('playing');
+    expect(screen.getByText('Pacer 238')).toBeDefined();
+
+    const host = document.createElement('div');
+    host.innerHTML =
+      '<input><textarea></textarea><div contenteditable><span>编辑</span></div><a href="#here">链接</a>';
+    document.body.appendChild(host);
+    const editor = document.createElement('input');
+    host.attachShadow({ mode: 'open' }).append(editor);
+    for (const target of [...host.querySelectorAll('input, textarea, span, a'), editor]) {
+      expect(press(target, space)).toBe(false);
+      expect(press(target, altP)).toBe(false);
+    }
+    host.remove();
+    expect(press(document.body, { ...space, isComposing: true })).toBe(false);
+    expect(press(document.body, space)).toBe(true);
+    expect(screen.getByText('Pacer 暂停')).toBeDefined();
+    expect(overlay.dataset.mode).toBe('paused');
+    expect(press(document.body, { ...space, repeat: true })).toBe(true);
+    expect(overlay.dataset.mode).toBe('paused');
+    expect(press(document.body, space)).toBe(true);
+
+    function scrollTo(y: number): void {
+      vi.stubGlobal('scrollY', y);
+      fireEvent.scroll(window);
+      act(() => vi.advanceTimersToNextFrame());
+    }
+
+    scrollTo(600);
+    scrollTo(400);
+    expect(overlay.dataset.mode).toBe('review');
+    expect(screen.getByText('回看暂停')).toBeDefined();
+    expect(screen.getByText('回看已暂停')).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: '关闭回看提示' }));
+    expect(screen.queryByText('回看已暂停')).toBeNull();
+
+    vi.mocked(first.element.getBoundingClientRect).mockReturnValue(new DOMRect(0, -300, 100, 200));
+    expect(press(document.body, space)).toBe(true);
+    act(() => vi.advanceTimersToNextFrame());
+    expect(overlay.dataset.mode).toBe('playing');
+    expect(overlay.style.transform).toBe('translate3d(0px, 600px, 0)');
+
+    scrollTo(600);
+    scrollTo(400);
+    fireEvent.click(screen.getByRole('button', { name: '从此段继续' }));
+    expect(screen.queryByText('回看已暂停')).toBeNull();
+    expect(overlay.dataset.mode).toBe('playing');
+    act(() => vi.advanceTimersByTime(12_000));
+    expect(overlay.dataset.mode).toBe('finished');
+    expect(press(document.body, space)).toBe(true);
+    expect(overlay.dataset.mode).toBe('playing');
+  });
+
+  it('should move the ruler only on unhandled Alt and arrow shortcuts', () => {
+    vi.useFakeTimers();
+    const { controller } = createSession();
+    const controls = createInPageControls();
+    controls.updateAssist({ rulerEnabled: true, hudCollapsed: false });
+    const { container } = render(<ReadingHudRoot controller={controller} controls={controls} />);
+    const ruler = container.querySelector<HTMLElement>('.fr-reading-ruler')!;
+    const readTop = () => parseFloat(ruler.style.getPropertyValue('--fr-ruler-top'));
+    const initialTop = readTop();
+
+    for (const [target, altKey, prevented, offset] of [
+      [document.body, false, false, 0],
+      [screen.getByRole('slider'), true, false, 0],
+      [document.body, true, true, 8],
+    ] as const) {
+      const event = new KeyboardEvent('keydown', {
+        bubbles: true,
+        cancelable: true,
+        key: 'ArrowDown',
+        altKey,
+      });
+      act(() => {
+        target.dispatchEvent(event);
+      });
+      expect(event.defaultPrevented).toBe(prevented);
+      act(() => vi.advanceTimersToNextFrame());
+      expect(readTop()).toBe(initialTop + offset);
+    }
+  });
+
+  it('should debounce the ruler setting, keep an unsaved preview, and load the persisted height on remount', async () => {
+    vi.useFakeTimers();
+    const controls = createInPageControls();
+    controls.updateAssist({ rulerEnabled: true, hudCollapsed: false });
+    const unsubscribe = subscribeSettings(controls.setSettings);
+    const send: (message: unknown) => Promise<unknown> = chrome.runtime.sendMessage;
+    vi.mocked(send).mockResolvedValueOnce({ ok: false, error: '保存失败' });
+    vi.mocked(send).mockImplementation(async () => {
+      await updateHudSettings('reader.example', { rulerHeightPx: 72 });
+      return { ok: true, data: null };
+    });
+
+    const { controller } = createSession();
+    const view = render(<ReadingHudRoot controller={controller} controls={controls} />);
+    const slider = screen.getByRole('slider', { name: '高亮尺高度' });
+    const changeHeight = (value: number) =>
+      fireEvent.change(slider, { target: { value: String(value) } });
+    const height = () =>
+      view.container
+        .querySelector<HTMLElement>('.fr-reading-ruler')
+        ?.style.getPropertyValue('--fr-ruler-height');
+    try {
+      changeHeight(48);
+      await act(async () => vi.advanceTimersByTimeAsync(200));
+      changeHeight(64);
+      expect(height()).toBe('64px');
+      await act(async () => vi.advanceTimersByTimeAsync(299));
+      expect(send).not.toHaveBeenCalled();
+      await act(async () => vi.advanceTimersByTimeAsync(1));
+      expect(send).toHaveBeenCalledExactlyOnceWith({
+        type: 'UPDATE_HUD_SETTINGS',
+        payload: { rulerHeightPx: 64 },
+      });
+      expect(height()).toBe('64px');
+      expect(screen.getByRole('alert').textContent).toContain('无法保存高亮尺高度');
+
+      changeHeight(72);
+      await act(async () => vi.advanceTimersByTimeAsync(300));
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect((await getSettings()).rulerHeightPx).toBe(72);
+      changeHeight(84);
+      view.unmount();
+      await vi.advanceTimersByTimeAsync(300);
+      expect(send).toHaveBeenCalledTimes(2);
+
+      const replacementControls = createInPageControls();
+      replacementControls.setSettings(await getSettings());
+      replacementControls.updateAssist({ rulerEnabled: true, hudCollapsed: false });
+      render(
+        <ReadingHudRoot controller={createSession().controller} controls={replacementControls} />,
+      );
+      expect(screen.getByRole<HTMLInputElement>('slider').valueAsNumber).toBe(72);
+    } finally {
+      unsubscribe();
+    }
   });
 
   it('should prompt once per session, submit a score, and allow a later correction', async () => {

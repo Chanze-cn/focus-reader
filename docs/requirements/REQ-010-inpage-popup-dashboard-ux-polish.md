@@ -3,7 +3,7 @@ req_id: REQ-010
 title: "页面阅读辅助交互、Popup 四态同步与看板周期指标精修"
 milestone: M6
 priority: P1
-status: READY
+status: DONE
 zone: "ZONE-UI-INPAGE, ZONE-UI-POPUP, ZONE-UI-DASHBOARD"
 depends_on: [REQ-009]
 context_docs:
@@ -119,15 +119,15 @@ export function summarizeOverview(days: readonly DailyStat[]): OverviewMetrics;
 ## 7. 验收标准清单（Acceptance Criteria）
 > Agent 完成开发后必须逐项实测核验，通过后勾选 `[x]`：
 
-- [ ] **AC-1（快捷键零滚动冲突）**：单测验证 Pacer 开启后按 `Space` 调用 `preventDefault()` 且切换暂停/继续，在 `review` 态按 `Space` 从当前段重新开始；高亮尺仅响应 `Alt+↑/↓` 并调用 `preventDefault()`；在 `<input>`/`<textarea>`/`[contenteditable]` 内所有按键均不被拦截。
-- [ ] **AC-2（HUD 与 Popup 交互闭环）**：折叠态胶囊可见 Pacer 状态，回看暂停展示「从此段继续」轻提示；高亮尺高度调整防抖持久化；Popup 徽章准确反映四态与暂停，打开 Popup 轮询期间不误判页面分心。
-- [ ] **AC-3（看板周期口径与僵尸清理）**：总览 EWPM 采用周期中位数且单测覆盖单日/多日/空样本边界；看板初始化清理超期僵尸会话且详情页允许删除失活会话。
-- [ ] **AC-4（全工程交付门禁）**：`pnpm typecheck && pnpm lint && pnpm test && pnpm build` 全部 0 错误通过。
+- [x] **AC-1（快捷键零滚动冲突）**：单测验证 Pacer 开启后按 `Space` 调用 `preventDefault()` 且切换暂停/继续，在 `review` 态按 `Space` 从当前段重新开始；高亮尺仅响应 `Alt+↑/↓` 并调用 `preventDefault()`；在 `<input>`/`<textarea>`/`[contenteditable]` 内所有按键均不被拦截。
+- [x] **AC-2（HUD 与 Popup 交互闭环）**：折叠态胶囊可见 Pacer 状态，回看暂停展示「从此段继续」轻提示；高亮尺高度调整防抖持久化；Popup 徽章准确反映四态与暂停，打开 Popup 轮询期间不误判页面分心。
+- [x] **AC-3（看板周期口径与僵尸清理）**：总览 EWPM 采用周期中位数且单测覆盖单日/多日/空样本边界；看板初始化清理超期僵尸会话且详情页允许删除失活会话。
+- [x] **AC-4（全工程交付门禁）**：`pnpm typecheck && pnpm lint && pnpm test && pnpm build` 全部 0 错误通过。
 
 ---
 
 ## 8. Agent 交付收口检查单（Delivery & Writeback Checklist）
-- [ ] 已核对代码、规范（`STD-03`）与知识库（`KB-03`、`00-AI-CHEATSHEET.md`）完全一致，无文档漂移。
-- [ ] 已在 `docs/knowledge/dev-logs/REQ-010-dev-log.md` 写入带标准 YAML `exported_entrypoints` 头部的交接日志。
-- [ ] 已将本文档顶部 `status` 及 `docs/requirements/REQ-INDEX.md` 中对应状态更新为 `DONE`。
+- [x] 已核对代码、规范（`STD-03`）与知识库（`KB-03`、`00-AI-CHEATSHEET.md`）完全一致，无文档漂移。
+- [x] 已在 `docs/knowledge/dev-logs/REQ-010-dev-log.md` 写入带标准 YAML `exported_entrypoints` 头部的交接日志。
+- [x] 已将本文档顶部 `status` 及 `docs/requirements/REQ-INDEX.md` 中对应状态更新为 `DONE`。
 - [ ] 已按 `docs/standards/01-git-workflow.md` 使用独立 `git worktree`（未在主仓库根目录切换分支）完成规范提交（携带 `[REQ-010]`），变基追平最新 `main` 后通过 `--no-ff` 合并进主仓库 `main`、推送 `origin main` 并清理临时 worktree 与分支。
