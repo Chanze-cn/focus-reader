@@ -2,8 +2,30 @@
   "name": "focus-reader",
   "version": "0.0.1",
   "private": true,
+  "license": "MIT",
   "type": "module",
-  "description": "清读，纯本地的浏览器阅读注意力与提速训练工具",
+  "description": "清读 (FocusReader) — 简洁清爽、纯本地运行的浏览器阅读注意力教练与提速训练插件 (Chromium MV3)",
+  "homepage": "https://github.com/Chanze-cn/focus-reader#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Chanze-cn/focus-reader.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Chanze-cn/focus-reader/issues"
+  },
+  "keywords": [
+    "browser-extension",
+    "chrome-extension",
+    "manifest-v3",
+    "wxt",
+    "reading",
+    "focus",
+    "attention-tracker",
+    "dyslexia-friendly",
+    "speed-reading",
+    "wpm",
+    "local-first"
+  ],
   "packageManager": "pnpm@11.22.0",
   "engines": {
     "node": ">=22.13.0"

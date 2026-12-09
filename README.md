@@ -1,6 +1,12 @@
 # FocusReader（清读）
 
-> **简洁清爽、纯本地运行的浏览器阅读注意力教练与提速训练插件（Chromium Manifest V3）**
+[![CI](https://github.com/Chanze-cn/focus-reader/actions/workflows/ci.yml/badge.svg)](https://github.com/Chanze-cn/focus-reader/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-0D9488.svg)](./LICENSE)
+[![Manifest V3](https://img.shields.io/badge/Chromium-Manifest%20V3-0284C7.svg)](https://developer.chrome.com/docs/extensions/develop/migrate/what-is-mv3)
+[![Local First](https://img.shields.io/badge/Privacy-100%25%20Local--First-14B8A6.svg)](./docs/knowledge/02-system-architecture.md)
+
+> **简洁清爽、纯本地运行的开源浏览器阅读注意力教练与提速训练插件（Chromium Manifest V3）**
+> *A crisp, calm, 100% local-first browser extension for reading attention tracking, dyslexia-friendly visual assistance, and progressive WPM speed training.*
 
 `FocusReader（清读）` 专为希望在日常网页阅读与知识学习中**量化注意力状态、改善阅读障碍（如慢读、跨行串行、长难句卡顿、频繁回读）并循序渐进提升有效阅读速度（EWPM）**而设计。所有数据 100% 存储于本地浏览器（IndexedDB），零云端上报、零隐私负担。
 
@@ -110,3 +116,10 @@ pnpm zip
 1. 浏览器地址栏访问 `chrome://extensions`（Edge 访问 `edge://extensions`）。
 2. 打开右上角 **「开发者模式（Developer mode）」**。
 3. 点击 **「加载已解压的扩展程序（Load unpacked）」**，选择本项目构建生成的 `.output/chrome-mv3` 文件夹即可体验。
+
+---
+
+## 5. 参与开源贡献与协议（Contributing & License）
+
+- 欢迎提交 Issue 与 Pull Request！参与开发前请参阅 [`CONTRIBUTING.md`](./CONTRIBUTING.md) 与 [`AGENTS.md`](./AGENTS.md)。
+- 本项目基于 **[MIT License](./LICENSE)** 开源发布。

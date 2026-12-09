@@ -37,8 +37,8 @@ last_updated: 2026-12-09
      git checkout -b feat/REQ-xxx-<short-slug> main
      ```
 
-2. **铁律二：单需求验收后自动合回 `main` 并清理临时分支（Auto-Merge & Cleanup）**
-   - 在**单 Agent 标准开发模式**下，一个 `REQ-xxx` 只有同时完成「特性分支提交 + 合并回 `main` + 删除已合并临时分支 + `HEAD` 归位 `main`」，才算真正交付完成！
+2. **铁律二：单需求验收后自动合回 `main`、清理临时分支并推送 GitHub（Auto-Merge, Cleanup & Push）**
+   - 在**单 Agent 标准开发模式**下，一个 `REQ-xxx` 只有同时完成「特性分支提交 + 合并回 `main` + 删除已合并临时分支 + 推送 `origin main` + `HEAD` 归位 `main`」，才算真正交付完成！
    - **交付收口标准命令序列**：
      ```bash
      # 1. 在 feat/REQ-xxx-<short-slug> 分支完成门禁验证与文档回写后提交
@@ -52,7 +52,10 @@ last_updated: 2026-12-09
      # 3. 立即删除已合并的本地临时特性分支，防止分支残留堆积
      git branch -d feat/REQ-xxx-<short-slug>
 
-     # 4. 最终归位自检（必须输出 main 且 working tree clean）
+     # 4. 推送最新 main 主干到 GitHub 远端仓库（若在受限沙箱内需申请网络权限执行推送）
+     git push origin main
+
+     # 5. 最终归位自检（必须输出 main 且 working tree clean）
      git branch --show-current
      git status
      ```

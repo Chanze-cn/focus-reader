@@ -75,7 +75,7 @@
 2. 在 `docs/knowledge/dev-logs/` 下创建带机器可读 YAML 头（`exported_entrypoints`）的开发记录 `REQ-xxx-dev-log.md`。
 3. 将 `REQ-xxx-*.md` 与 `docs/requirements/REQ-INDEX.md` 的状态更新为 `DONE`（注：若处于多 Agent 并行 Builder 子任务模式，遵照 `05-multi-agent-topology.md` 由主控或 Librarian 统一更新 `REQ-INDEX.md`）。
 
-### Phase 6：规范化提交、合入 `main` 并清理临时分支（Commit, Merge to `main` & Cleanup）
+### Phase 6：规范化提交、合入 `main`、清理分支并推送 GitHub（Commit, Merge, Cleanup & Push）
 严格按照 `docs/standards/01-git-workflow.md` 第 1.1 节执行完整收口，**不得将仓库遗留在 `feat/*` 分支上结束任务**：
 1. **在特性分支提交**：
    ```bash
@@ -87,9 +87,10 @@
    git checkout main
    git merge --no-ff feat/REQ-xxx-<short-slug> -m "merge(main): integrate feat/REQ-xxx-<short-slug> [REQ-xxx]"
    ```
-3. **删除已合并的临时特性分支并校验归位**：
+3. **删除临时特性分支、推送到 GitHub 远端并校验归位**：
    ```bash
    git branch -d feat/REQ-xxx-<short-slug>
+   git push origin main        # 同步推送至 GitHub 开源仓库（沙箱受限时申请网络权限推送）
    git branch --show-current   # 必须输出 main
    git status                  # 必须为 working tree clean
    ```
