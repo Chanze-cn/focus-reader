@@ -91,6 +91,8 @@ export type TodaySummary = Pick<
 > & { avgEffectiveWpm: number | null };
 
 export const THEMES = ['light', 'warm-paper', 'dark', 'system'] as const;
+export const HUD_POSITIONS = ['bottom-right', 'top-right', 'bottom-left'] as const;
+export type HudPosition = (typeof HUD_POSITIONS)[number];
 
 export interface UserSettings {
   schemaVersion: 1;
@@ -102,7 +104,8 @@ export interface UserSettings {
 
   defaultTriggerMode: 'AUTO' | 'MANUAL_ONLY';
   showTopProgressBar: boolean;
-  hudDefaultPosition: 'bottom-right' | 'top-right' | 'bottom-left';
+  hudDefaultPosition: HudPosition;
+  hudSitePositions: Readonly<Partial<Record<string, HudPosition>>>;
   hudDefaultCollapsed: boolean;
   enablePostReadRatingPrompt: boolean;
 
@@ -114,6 +117,11 @@ export interface UserSettings {
   cleanLetterSpacingEm: number;
   pacerStepIncrementRatio: number;
   pacerAutoScroll: boolean;
+}
+
+export interface HudSettingsPatch {
+  position?: HudPosition;
+  showTopProgressBar?: boolean;
 }
 
 export type SiteRulePolicy = 'FORCE_ALLOW' | 'BLOCK';

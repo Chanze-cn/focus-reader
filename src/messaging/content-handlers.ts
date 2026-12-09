@@ -5,19 +5,33 @@ import {
 } from '@/core/detector/article-detector';
 import { resolveTriggerPolicy } from '@/core/site-rules/rule-matcher';
 import { SessionController } from '@/core/tracker/session-controller';
-import { DEFAULT_USER_SETTINGS, getSettings, getSiteRules } from '@/storage/settings-store';
-import type { TriggerMode } from '@/types/domain';
-import type { ActiveTabStatus, MessageResult } from '@/types/messaging';
-import type { UserSettings } from '@/types/storage';
+import { getSettings, getSiteRules, subscribeSettings } from '@/storage/settings-store';
+import type { InPageAssistState, TriggerMode } from '@/types/domain';
+import type { ActiveTabStatus, InPageAssistPatch, MessageResult } from '@/types/messaging';
 import { isRecord } from '@/utils/is-record';
 import { createLogger } from '@/utils/logger';
 import { normalizeArticleUrl } from '@/utils/url';
 import { sendToBackground } from './bus';
+import { createInPageControls, type InPageControls } from './inpage-controls';
 
 const INITIAL_DETECTION_MS = 600;
 const DETECTION_WINDOW_MS = 8_000;
 const MUTATION_PROBE_MS = 500;
 const logger = createLogger('PageTracking');
+const ASSIST_TOGGLES = ['rulerEnabled', 'cleanTypographyEnabled', 'pacerEnabled', 'hudCollapsed'];
+
+interface ContentTrackingOptions {
+  controls?: InPageControls;
+  onControllerChange?: (controller: SessionController | null) => void;
+}
+
+function isAssistPatch(payload: Record<string, unknown>): payload is InPageAssistPatch {
+  return Object.entries(payload).every(([key, value]) =>
+    key === 'pacerTargetWpm'
+      ? typeof value === 'number' && value >= 80 && value <= 800
+      : ASSIST_TOGGLES.includes(key) && typeof value === 'boolean',
+  );
+}
 
 function sessionId(): string {
   if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
@@ -34,16 +48,23 @@ function sessionId(): string {
   ].join('-');
 }
 
-export function registerContentTracking(ctx: ContentScriptContext): () => SessionController | null {
+export function registerContentTracking(
+  ctx: ContentScriptContext,
+  { controls = createInPageControls(), onControllerChange }: ContentTrackingOptions = {},
+): () => SessionController | null {
   const pageKey = (): string => window.location.href.split('#', 1)[0] ?? '';
   let url = pageKey();
   let controller: SessionController | null = null;
-  let settings: Readonly<UserSettings> = DEFAULT_USER_SETTINGS;
+  let settingsRevision = 0;
   let isArticle = false;
   let generation = 0;
   let probe: MutationObserver | undefined;
   let probeTimer: number | undefined;
   let probeTimeout: number | undefined;
+  const unsubscribeSettings = subscribeSettings((settings) => {
+    settingsRevision += 1;
+    controls.setSettings(settings);
+  });
 
   function cancelDetection(): void {
     generation += 1;
@@ -56,6 +77,7 @@ export function registerContentTracking(ctx: ContentScriptContext): () => Sessio
   }
 
   function startIfArticle(mode: TriggerMode): ArticleDetectionResult {
+    const { settings } = controls.getSnapshot();
     const result = detectAndExtractArticle(document, url, {
       baselineWpm: settings.baselineWpm,
       minArticleWords: settings.minArticleWords,
@@ -79,16 +101,11 @@ export function registerContentTracking(ctx: ContentScriptContext): () => Sessio
         heartbeat: async (payload) =>
           (await sendToBackground({ type: 'SESSION_HEARTBEAT', payload })).ok,
         end: (payload) => sendToBackground({ type: 'SESSION_END', payload }),
-        rate: async (sessionId, comprehensionScore) =>
-          (
-            await sendToBackground({
-              type: 'SESSION_SUBMIT_RATING',
-              payload: { sessionId, comprehensionScore },
-            })
-          ).ok,
+        rate: (payload) => sendToBackground({ type: 'SESSION_SUBMIT_RATING', payload }),
       },
     });
     cancelDetection();
+    onControllerChange?.(controller);
     return result;
   }
 
@@ -97,10 +114,12 @@ export function registerContentTracking(ctx: ContentScriptContext): () => Sessio
     const attempt = generation;
     const current = (): boolean => ctx.isValid && attempt === generation && url === pageKey();
     try {
+      const revision = settingsRevision;
       const [config, rules] = await Promise.all([getSettings(), getSiteRules()]);
       if (!current()) return;
-      settings = config;
-      const { policy } = resolveTriggerPolicy(url, rules, config.defaultTriggerMode);
+      if (revision === settingsRevision) controls.setSettings(config);
+      const { settings } = controls.getSnapshot();
+      const { policy } = resolveTriggerPolicy(url, rules, settings.defaultTriggerMode);
       if (!manual && (policy === 'BLOCK' || policy === 'MANUAL_WAIT')) return;
       const mode = manual ? 'MANUAL' : policy === 'FORCE_ALLOW' ? 'WHITELIST' : 'AUTO';
       const result = startIfArticle(mode);
@@ -149,8 +168,12 @@ export function registerContentTracking(ctx: ContentScriptContext): () => Sessio
 
   function closePage(): void {
     cancelDetection();
-    controller?.stop();
-    controller = null;
+    if (controller) {
+      controller.stop();
+      controller = null;
+      onControllerChange?.(null);
+    }
+    controls.resetAssist();
     isArticle = false;
   }
 
@@ -158,13 +181,7 @@ export function registerContentTracking(ctx: ContentScriptContext): () => Sessio
     return {
       isArticle,
       snapshot: controller?.getSnapshot() ?? null,
-      assist: {
-        rulerEnabled: settings.rulerDefaultEnabled,
-        cleanTypographyEnabled: settings.cleanTypographyDefaultEnabled,
-        pacerEnabled: false,
-        pacerTargetWpm: null,
-        hudCollapsed: settings.hudDefaultCollapsed,
-      },
+      assist: controls.getSnapshot().assist,
     };
   }
 
@@ -187,12 +204,18 @@ export function registerContentTracking(ctx: ContentScriptContext): () => Sessio
   const onMessage = (
     message: unknown,
     sender: chrome.runtime.MessageSender,
-    respond: (response: MessageResult<ActiveTabStatus>) => void,
+    respond: (response: MessageResult<ActiveTabStatus | InPageAssistState>) => void,
   ): boolean => {
     if (sender.id !== chrome.runtime.id || !isRecord(message) || !isRecord(message.payload))
       return false;
     if (message.type === 'GET_ACTIVE_TAB_STATUS' && Object.keys(message.payload).length === 0) {
       respond({ ok: true, data: status() });
+    } else if (message.type === 'UPDATE_INPAGE_ASSIST') {
+      respond(
+        isAssistPatch(message.payload)
+          ? { ok: true, data: controls.updateAssist(message.payload) }
+          : { ok: false, error: '阅读辅助设置无效' },
+      );
     } else if (message.type === 'MANUAL_TOGGLE_TRACKING') {
       void toggle(message.payload.action).then(respond, () =>
         respond({ ok: false, error: '阅读控制操作失败' }),
@@ -231,6 +254,7 @@ export function registerContentTracking(ctx: ContentScriptContext): () => Sessio
   );
   chrome.runtime.onMessage.addListener(onMessage);
   ctx.onInvalidated(() => {
+    unsubscribeSettings();
     closePage();
     chrome.runtime.onMessage.removeListener(onMessage);
   });

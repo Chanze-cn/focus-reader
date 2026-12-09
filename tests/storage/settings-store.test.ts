@@ -5,6 +5,7 @@ import {
   getSiteRules,
   removeSiteRule,
   subscribeSettings,
+  updateHudSettings,
   updateSettings,
   upsertSiteRule,
 } from '@/storage/settings-store';
@@ -67,6 +68,20 @@ describe('settings store', () => {
     await expect(getSettings()).resolves.toEqual(DEFAULT_USER_SETTINGS);
     await expect(updateSettings({ theme: 'warm-paper' })).resolves.toMatchObject({
       theme: 'warm-paper',
+    });
+  });
+
+  it('should persist independent site positions alongside other settings updates', async () => {
+    await Promise.all([
+      updateHudSettings('first.example', { position: 'bottom-left' }),
+      updateSettings({ theme: 'dark' }),
+      updateHudSettings('second.example', { position: 'top-right', showTopProgressBar: false }),
+    ]);
+    await expect(getSettings()).resolves.toMatchObject({
+      theme: 'dark',
+      showTopProgressBar: false,
+      hudDefaultPosition: 'bottom-right',
+      hudSitePositions: { 'first.example': 'bottom-left', 'second.example': 'top-right' },
     });
   });
 

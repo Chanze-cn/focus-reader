@@ -290,15 +290,15 @@ async function updateBaseline(): Promise<void> {
 async function rateSession(
   sessionId: string,
   comprehensionScore: ComprehensionScore,
+  heartbeat?: SessionHeartbeatPayload,
 ): Promise<number | null> {
   const { effectiveWpm, baselineChanged } = await withSessionWrite(async () => {
-    const session = await getSession(sessionId);
+    const session = heartbeat ? await applyHeartbeat(heartbeat) : await getSession(sessionId);
     if (!session) throw new Error('Reading session does not exist');
     const effectiveWpm = calculateEffectiveWpm(session.focusedWpm, comprehensionScore);
-    if (session.comprehensionScore === comprehensionScore)
-      return { effectiveWpm, baselineChanged: false };
-    await updateSession(sessionId, { comprehensionScore, effectiveWpm });
-    await recomputeDailyStat(session.dateKey);
+    const changed = session.comprehensionScore !== comprehensionScore;
+    if (changed) await updateSession(sessionId, { comprehensionScore, effectiveWpm });
+    if (changed || heartbeat) await recomputeDailyStat(session.dateKey);
     return {
       effectiveWpm,
       baselineChanged:
@@ -357,12 +357,21 @@ export async function handleTrackingMessage(
       if (session.status === 'PAUSED') setBadge(sender, '');
       return { ok: true, data: null };
     }
-    case 'SESSION_SUBMIT_RATING':
-      if (typeof payload.sessionId !== 'string' || !isScore(payload.comprehensionScore)) break;
+    case 'SESSION_SUBMIT_RATING': {
+      const { sessionId, comprehensionScore, heartbeat: pending } = payload;
+      if (typeof sessionId !== 'string' || !sessionId || !isScore(comprehensionScore)) break;
+      let heartbeat: SessionHeartbeatPayload | undefined;
+      if (pending !== undefined) {
+        if (!isRecord(pending)) break;
+        const candidate = { ...pending, sessionId };
+        if (!isHeartbeat(candidate)) break;
+        heartbeat = candidate;
+      }
       return {
         ok: true,
-        data: { effectiveWpm: await rateSession(payload.sessionId, payload.comprehensionScore) },
+        data: { effectiveWpm: await rateSession(sessionId, comprehensionScore, heartbeat) },
       };
+    }
     case 'SESSION_END': {
       const { sessionId, finalHeartbeat } = payload;
       if (typeof sessionId !== 'string' || !sessionId) break;
