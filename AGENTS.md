@@ -44,10 +44,16 @@
    - `context_docs`：**逐一完整阅读**该字段列出的规范文档（`docs/standards/*`）与知识库专题章节（`docs/knowledge/*`）。
 3. **加载 L2 上游交接日志（按需）**：若依赖了前置 `REQ`，读取 `docs/knowledge/dev-logs/` 下对应上游日志顶部的 YAML `exported_entrypoints` 了解可复用 API。
 
-### Phase 2：锁定需求状态（State Transition -> `IN_PROGRESS`）
-1. 将目标 `REQ-xxx-*.md` 中的 `status` 更新为 `IN_PROGRESS`，填写 `updated_at`。
-2. 同步更新 `docs/requirements/REQ-INDEX.md` 中对应行的状态为 `IN_PROGRESS`。
-3. 如当前在 `main` 分支且仓库支持分支开发，按 `docs/standards/01-git-workflow.md` 创建功能分支 `feat/REQ-xxx-<short-slug>`（若用户指定直接在当前分支提交，则遵循用户指示）。
+### Phase 2：校验 `main` 基线、创建特性分支与锁定状态（Branch from `main` & `IN_PROGRESS`）
+1. **强制校验 `main` 基线（严禁分支套娃）**：
+   - 运行 `git branch --show-current` 与 `git status`。
+   - 若当前不在 `main` 分支（例如停留在未合并的旧 `feat/*` 分支），**严禁直接基于旧特性分支拉取新分支**！若旧分支已完成且无冲突，须先确认或向用户报告合入 `main`；所有新需求分支**必须显式以 `main` 为唯一起始基线**：
+     ```bash
+     git checkout main
+     git checkout -b feat/REQ-xxx-<short-slug> main
+     ```
+2. 将目标 `REQ-xxx-*.md` 中的 `status` 更新为 `IN_PROGRESS`，填写 `updated_at`。
+3. 同步更新 `docs/requirements/REQ-INDEX.md` 中对应行的状态为 `IN_PROGRESS`（多 Agent 并行 Builder 子任务跳过总表修改，由主控统一维护）。
 
 ### Phase 3：契约驱动实现（Spec-Driven Implementation）
 1. **目录与分层铁律**：严格遵守 `docs/standards/02-directory-structure.md`。核心算法与状态机必须放在 `src/core/` 纯 TypeScript 层，禁止与 React 组件耦合。
@@ -69,9 +75,24 @@
 2. 在 `docs/knowledge/dev-logs/` 下创建带机器可读 YAML 头（`exported_entrypoints`）的开发记录 `REQ-xxx-dev-log.md`。
 3. 将 `REQ-xxx-*.md` 与 `docs/requirements/REQ-INDEX.md` 的状态更新为 `DONE`（注：若处于多 Agent 并行 Builder 子任务模式，遵照 `05-multi-agent-topology.md` 由主控或 Librarian 统一更新 `REQ-INDEX.md`）。
 
-### Phase 6：规范化 Git 提交（Conventional Commit）
-按照 `docs/standards/01-git-workflow.md` 提交代码与文档变更：
-- 提交格式示例：`feat(tracker): implement 4-state attention engine and regression detector [REQ-003]`
+### Phase 6：规范化提交、合入 `main` 并清理临时分支（Commit, Merge to `main` & Cleanup）
+严格按照 `docs/standards/01-git-workflow.md` 第 1.1 节执行完整收口，**不得将仓库遗留在 `feat/*` 分支上结束任务**：
+1. **在特性分支提交**：
+   ```bash
+   git add .
+   git commit -m "feat(<scope>): <subject> [REQ-xxx]"
+   ```
+2. **切回 `main` 并 `--no-ff` 合入主干**（单 Agent 标准模式必做；仅当处于多 Agent 并行 Builder 子任务时交由主控统一合并）：
+   ```bash
+   git checkout main
+   git merge --no-ff feat/REQ-xxx-<short-slug> -m "merge(main): integrate feat/REQ-xxx-<short-slug> [REQ-xxx]"
+   ```
+3. **删除已合并的临时特性分支并校验归位**：
+   ```bash
+   git branch -d feat/REQ-xxx-<short-slug>
+   git branch --show-current   # 必须输出 main
+   git status                  # 必须为 working tree clean
+   ```
 
 ---
 
@@ -112,3 +133,4 @@
 2. **禁止污染宿主页面**：Content Script 严禁向宿主页面注入全局未隔离的 CSS reset（如全局 `*`、`body` 不可逆样式修改）；所有插件浮层必须在 Shadow DOM 内渲染。
 3. **禁止隐私越界**：所有阅读行为与统计数据 100% 存储于用户本地浏览器，严禁任何未经声明的外部网络上报；默认不保存网页完整正文原文（仅保存标题、URL、域名、字数与段落级统计特征）。
 4. **禁止伪造验收状态**：若某项测试失败或环境受限无法验证，必须如实报告并将状态保持在 `IN_PROGRESS` 或标记 `BLOCKED`，严禁直接勾选 `[x]` 并标记 `DONE`。
+5. **禁止分支套娃与悬空不合 `main`**：严禁在非 `main` 分支（如上一个 `feat/REQ-*`）上继续拉新分支；单 Agent 开发完成并通过验证后，必须合并回 `main` 并删除临时 `feat/` 分支，严禁结束任务时将 `HEAD` 遗留在特性分支上。

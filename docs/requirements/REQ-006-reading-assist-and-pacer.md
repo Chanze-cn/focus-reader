@@ -115,4 +115,4 @@ export function calculateRecommendedPacerWpm(baselineWpm: number, incrementRatio
 - [ ] 已确认 Pacer 与辅助层完全遵循 `STD-04` 温和清爽薄荷青视觉规范，无闪烁刺眼动效。
 - [ ] 已在 `docs/knowledge/dev-logs/REQ-006-dev-log.md` 写入本次开发交接日志。
 - [ ] 已将本文档顶部 `status` 及 `docs/requirements/REQ-INDEX.md` 中对应状态更新为 `DONE`。
-- [ ] 已按 `docs/standards/01-git-workflow.md` 完成规范化 Git Commit（携带 `[REQ-006]`）。
+- [ ] 已按 `docs/standards/01-git-workflow.md` 从 `main` 基线切分支完成规范提交（携带 `[REQ-006]`），并通过 `--no-ff` 合并回 `main`、删除临时特性分支，确认最终停留在干净的 `main` 分支。

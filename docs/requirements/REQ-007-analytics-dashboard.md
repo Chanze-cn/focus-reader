@@ -103,4 +103,4 @@ updated_at: 2026-12-09
 - [ ] 已确认看板第四个导航页签已留好清晰的 `SettingsTab` 接入点供 `REQ-008` 挂载。
 - [ ] 已在 `docs/knowledge/dev-logs/REQ-007-dev-log.md` 写入本次开发交接日志。
 - [ ] 已将本文档顶部 `status` 及 `docs/requirements/REQ-INDEX.md` 中对应状态更新为 `DONE`。
-- [ ] 已按 `docs/standards/01-git-workflow.md` 完成规范化 Git Commit（携带 `[REQ-007]`）。
+- [ ] 已按 `docs/standards/01-git-workflow.md` 从 `main` 基线切分支完成规范提交（携带 `[REQ-007]`），并通过 `--no-ff` 合并回 `main`、删除临时特性分支，确认最终停留在干净的 `main` 分支。

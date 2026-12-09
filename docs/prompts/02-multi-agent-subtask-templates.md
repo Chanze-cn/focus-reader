@@ -66,6 +66,7 @@ ai_consumption_tier: L1-MULTI-AGENT
   *(并行开发模式下：未经主控 Agent 授权，严禁私自改动冻结区的共享类型契约 `src/types/*` 或直接改写 `docs/requirements/REQ-INDEX.md`，以免与其他并行 Builder 产生合并冲突；若发现契约缺失，立即中止并向主控报告！)*
 
 ### 执行要求
+0. **分支基线铁律**：你所在的工作分支必须以最新的 `main` 为唯一起始基线切出（`git checkout -b feat/{{REQ_ID}}-<slug> main`），严禁基于任何未合入 `main` 的其他 `feat/*` 分支套娃切出！
 1. 严格遵循 `STD-02` 目录单向依赖、`STD-03` MV3 Shadow DOM 隔离与 `{ passive: true }` 性能预算、以及 `STD-04` 清爽薄荷青 UI Token 与 `tabular-nums` 等宽数字铁律。
 2. 编写高覆盖率单元测试，并在本地运行通过：
    `pnpm typecheck && pnpm lint && pnpm test && pnpm build`

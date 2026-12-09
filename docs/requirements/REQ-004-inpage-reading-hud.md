@@ -95,4 +95,4 @@ updated_at: 2026-12-09
 - [ ] 已确认所有样式严格隔离在 Shadow DOM 内，未向宿主页面 `document.head` 泄漏任何全局样式。
 - [ ] 已在 `docs/knowledge/dev-logs/REQ-004-dev-log.md` 写入本次开发交接日志（说明 HUD 展开抽屉中预留的辅助工具开关回调供 `REQ-006` 对接）。
 - [ ] 已将本文档顶部 `status` 及 `docs/requirements/REQ-INDEX.md` 中对应状态更新为 `DONE`。
-- [ ] 已按 `docs/standards/01-git-workflow.md` 完成规范化 Git Commit（携带 `[REQ-004]`）。
+- [ ] 已按 `docs/standards/01-git-workflow.md` 从 `main` 基线切分支完成规范提交（携带 `[REQ-004]`），并通过 `--no-ff` 合并回 `main`、删除临时特性分支，确认最终停留在干净的 `main` 分支。
