@@ -3,7 +3,7 @@ doc_id: KB-03
 title: 注意力四态状态机、中英计字与阅读提速算法规范
 status: ACTIVE
 last_updated: 2026-12-09
-related_reqs: [REQ-002, REQ-003, REQ-004, REQ-006, REQ-007]
+related_reqs: [REQ-002, REQ-003, REQ-004, REQ-006, REQ-007, REQ-009]
 ---
 
 # 03. 注意力四态状态机、中英计字与阅读提速算法规范（Core Algorithms Spec）
@@ -24,7 +24,7 @@ related_reqs: [REQ-002, REQ-003, REQ-004, REQ-006, REQ-007]
 
 ### 1.2 正文容器定位与评分启发式算法
 1. `src/core/detector/content-extractor.ts#extractArticleContent` 按顺序比较含可读文本块的正文语义容器（`article`、`[role="article"]`、`.post-content`、`.article-content`、`.markdown-body`）、主区域（`main`、`[role="main"]`）、以及一般块级祖先容器。
-2. 清洗时跳过导航、表单、侧栏、评论等干扰子树及通过 `hidden`、`aria-hidden`、`display: none`、`visibility: hidden/collapse` 或 `content-visibility: hidden` 隐藏的元素。选取同优先级下得分最高的候选，得分为 `纯文本长度 × (1 - linkDensity)`。密度以清洗后的整个容器计算，分子为链接文字的字符串长度，分母为容器文本的字符串长度，两者均去除空白。
+2. 清洗时跳过导航、表单、侧栏、评论等干扰子树及通过 `hidden`、`aria-hidden`、`display: none`、`visibility: hidden/collapse` 或 `content-visibility: hidden` 隐藏的元素。`body`、`main`、`article` 及对应 `role` 的语义根跳过类名噪声判定。普通容器按词元检查 ID 与类名，并跳过 `has-`、`with-`、`no-`、`layout-`、`page-` 布局修饰词。选取同优先级下得分最高的候选，得分为 `纯文本长度 × (1 - linkDensity)`。密度以清洗后的整个容器计算，分子为链接文字的字符串长度，分母为容器文本的字符串长度，两者均去除空白。
 3. 自动模式要求 `totalWords >= minArticleWords`（默认 300）、`linkDensity < 0.45`、且至少有 3 个折算字数大于 0 的文本块。密度不达标返回 `HIGH_LINK_DENSITY`，字数或文本块数不达标返回 `INSUFFICIENT_WORDS`。
 
 ### 1.3 段落分块映射（Paragraph Block Indexing）
@@ -65,15 +65,16 @@ export interface ParagraphMeta {
 
 ## 3. 视口活跃阅读区与进度覆盖模型（Active Reading Zone & Progress）
 
-单纯用 `scrollY / scrollHeight` 会把“一口气把滚动条拉到底”误判为“读完了 100%”。因此我们区分 **`maxScrollRatio`（滚动条最远位置）** 与 **`progressRatio`（真实阅读覆盖进度）**：
+单纯用 `scrollY / scrollHeight` 会把“一口气把滚动条拉到底”误判为“读完了 100%”。因此我们区分 **`maxScrollRatio`（正文最深滚动比例）** 与 **`progressRatio`（真实阅读覆盖进度）**：
 
 1. **活跃阅读视口带（Active Reading Viewport Band）**：
    - 定义浏览器视口高度 `vh` 的 **`10% ~ 80%`** 区间为核心视线阅读区。
    - `SignalCollector` 将视口高度的 10% 和 20% 换算为上下负像素边距，用 `IntersectionObserver` 和阈值 `[0, 0.25, 0.5, 0.75, 1]` 追踪 `visibleParagraphs`。视口高度变化时更新观察器。
 2. **段落已读判定（Paragraph Read Qualification）**：
-   - 当某段落处于活跃视口带且当前系统状态为 `FOCUSED` 或 `SKIMMING` 时，按各可见段落字数权重分配每秒阅读推进时长 `dwellFocusedMs`。
+   - 当某段落处于活跃视口带且当前系统状态为 `FOCUSED` 或 `SKIMMING` 时，按可见、未读且字数为正的段落字数权重分配本次推进时长。全部可见段落均已读时，推进字数为 0。
    - 当某段落累计有效暴露时长达到 `0.25 × expectedReadMs` 时，`ReadingProgress` 将其 `wordCount` 一次性计入 `readWords`。若该 Tick 为 `FOCUSED`，相同字数计入 `focusedReadWords`。
-   - 真实阅读覆盖进度：`progressRatio = clamp(readWords / totalWords, 0, 1)`。
+   - 真实阅读覆盖进度为 `progressRatio = clamp(readWords / totalWords, 0, 1)`。
+3. **正文滚动深度**按可见期间最深滚动位置除以 `正文底边的文档坐标 - 视口高度`，再限制到 `[0, 1]`。正文脱离文档、正文高度不超过视口或底边已在首屏内时，分母回退为整页可滚动高度。整页不可滚动时取 0。
 
 ---
 
@@ -86,7 +87,7 @@ export interface ParagraphMeta {
 - `isWindowFocused: boolean`（`document.hasFocus()`）
 - `unfocusedDurationMs: number`（窗口连续失去焦点毫秒数）
 - `idleDurationMs: number`（距离最后一次 `scroll / wheel / mousemove / keydown / touchstart / selectionchange` 的静默毫秒数）
-- `hasMicroActivity: boolean`（本轮采样期间收到过被动交互信号，仅更新活动时间）
+- `hasMicroActivity: boolean`（已收到至少一次被动交互，且最近一次交互至今不超过 `MICRO_ACTIVITY_WINDOW_MS = 10_000`）
 - `recent3sScrollPx: number`（过去 3 秒内的净滚动像素位移）
 - `recent3sEstimatedTransientWpm: number`（以主导段位置估算跨越字数，主导段取距活跃视口中心最近的可见段落）
 - `currentViewportExpectedReadMs: number`（当前视口内所有可见未读完段落的合计预期阅读耗时）
@@ -114,12 +115,14 @@ stateDiagram-v2
    - `!isWindowFocused && unfocusedDurationMs >= 3000`（切去其他桌面软件超过 3 秒宽限期，保留 3 秒宽限是为了兼容用户偶尔点一下旁边的笔记窗口或查词弹窗）；
    - **超时发呆静默**：`idleDurationMs > Math.clamp(currentViewportExpectedReadMs * 1.8, 30_000, 75_000)`（即屏幕完全无滚动、无鼠标移动、无选词按键的时间，已经超过读完当前整屏文字所需时间的 1.8 倍，上下限约束在 30 秒 ~ 75 秒之间）。
 
+   `SessionController.touchPopupInspection(graceMs = 3_000)` 在标签可见且宽限尚未到期期间暂时豁免窗口失焦条件。切换标签仍立即进入失焦态。
+
 2. **优先级 2：`SKIMMING`（快速扫读 / 跳读）**
    - 在非 `DISTRACTED` 前提下，过去 3 秒滑动窗口内视口快速向下滚动，折算瞬时跨字速度 `recent3sEstimatedTransientWpm > Math.max(baselineWpm * 3.2, 650)`。
    - 含义：用户正在快速浏览标题找重点，并非逐句精读（计入 `skimmingMs`，但不污染扎实精读的 `focusedWpm`）。
 
 3. **优先级 3：`STALLED`（阅读卡顿 / 停滞挣扎）**
-   - 在非 `DISTRACTED` 且有键鼠微活动（`hasMicroActivity`，并且 `idleDurationMs <= 动态发呆阈值`）的前提下，满足任一：
+   - 在非 `DISTRACTED` 且有键鼠微活动（`hasMicroActivity`）的前提下，满足任一：
      - 当前视口主导段落持续停留未向下推进时长 `currentAnchorParagraphDwellMs > Math.max(anchorExpectedReadMs * 2.5, 20_000)`；
      - 15 秒滑动窗口内发生 `>= 2` 次向上回读事件（反复回看前文）。
    - 含义：用户并未离开电脑走神，而是在当前段落遇到了理解阻力、串行或注意力难以集中推进。
@@ -155,9 +158,8 @@ stateDiagram-v2
 
 - **原始阅读速度（`rawWpm`）**：
   $$\text{rawWpm} = \text{round}\left(\frac{\text{readWords}}{\text{activeReadingMs} / 60000}\right)$$
-- **专注阅读速度（`focusedWpm`）**：
-  $$\text{focusedWpm} = \text{round}\left(\frac{\text{focusedReadWords}}{\max(\text{focusedMs}, 10000) / 60000}\right)$$
-  *(对异常极值做合理性截断 `clamp(40, 1200)`)*
+- **专注阅读速度（`focusedWpm`）**还要求 `focusedMs >= 15_000` 且 `focusedReadWords >= 40`。未达专注门槛时，`focusedWpm` 和 `effectiveWpm` 均为 `null`。
+  $$\text{focusedWpm} = \operatorname{clamp}\left(\operatorname{round}\left(\frac{\text{focusedReadWords} \times 60000}{\text{focusedMs}}\right),40,1200\right)$$
 - **读后理解度折算系数（`COMPREHENSION_FACTORS`）**：
   - `5 星（完全读懂）` -> `1.00`
   - `4 星（掌握大意）` -> `0.95`
@@ -169,7 +171,7 @@ stateDiagram-v2
   $$\text{effectiveWpm} = \text{round}(\text{focusedWpm} \times \text{comprehensionFactor})$$
 
 ### 6.2 个人基线速度动态更新（Sliding Baseline Update）
-- 取最近 **10 篇** 已完成且有效（若评了理解度，要求 `comprehensionScore >= 3`，避免把没看懂的瞎翻页算进能力基线）会话的 `focusedWpm` **中位数（Median）** 作为推荐新基线：
+- 取最近 **10 篇** 已完成且通过原始与专注门槛的（若评了理解度，另要求 `comprehensionScore >= 3`）会话的 `focusedWpm` **中位数（Median）** 作为推荐新基线：
   $$\text{newBaselineWpm} = \text{round}(0.7 \times \text{oldBaselineWpm} + 0.3 \times \text{recentMedianFocusedWpm})$$
   指数平滑更新，保证预估阅读时间稳健不剧烈跳变。
 - 个人基线变化时，`SessionController.updateDisplayBaseline` 更新已打开页面的预估耗时和以基线估计的剩余时间。会话开始时保存的基线快照继续用于历史复盘、四态判定和本篇 Pacer 推荐。

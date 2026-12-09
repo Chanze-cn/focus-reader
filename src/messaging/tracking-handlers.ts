@@ -1,8 +1,6 @@
 import Dexie from 'dexie';
 import { MAX_PACER_WPM, MIN_PACER_WPM } from '@/core/pacer/pacer-engine';
 import {
-  BASELINE_SAMPLE_LIMIT,
-  calculateBaselineWpm,
   calculateEffectiveWpm,
   calculateReadingWpm,
   isBaselineSample,
@@ -11,21 +9,16 @@ import {
   appendDiagnosticEvents,
   appendOrMergeSlices,
   createSession,
-  deleteSession,
   getSession,
   listAttentionSlices,
   listDiagnosticEvents,
-  listRecentSessions,
+  settleOpenSession,
+  updateAdaptiveBaseline,
   updateSession,
   withSessionWrite,
 } from '@/storage/repositories/session-repo';
 import { isFlickerSession, recomputeDailyStat } from '@/storage/repositories/stats-repo';
-import {
-  adaptBaselineWpm,
-  DEFAULT_USER_SETTINGS,
-  getHistoryResetAt,
-  getSettings,
-} from '@/storage/settings-store';
+import { DEFAULT_USER_SETTINGS, getHistoryResetAt, getSettings } from '@/storage/settings-store';
 import { ATTENTION_STATES, type ComprehensionScore } from '@/types/domain';
 import type {
   BgResponse,
@@ -37,12 +30,10 @@ import type {
 import type { AttentionSliceInput, DiagnosticEventInput, ReadingSession } from '@/types/storage';
 import { toDateKey } from '@/utils/date';
 import { isRecord } from '@/utils/is-record';
-import { createLogger } from '@/utils/logger';
 
-type TrackingMessageType =
+export type TrackingMessageType =
   'SESSION_START' | 'SESSION_HEARTBEAT' | 'SESSION_SUBMIT_RATING' | 'SESSION_END';
 type TrackingResponse = MessageResult<BgResponse<TrackingMessageType>>;
-const logger = createLogger('Tracking');
 const COUNTER_KEYS = [
   'elapsedMs',
   'tabVisibleMs',
@@ -310,15 +301,6 @@ function persistHeartbeat(payload: SessionHeartbeatPayload): Promise<ReadingSess
   });
 }
 
-async function updateBaseline(resetAt: number): Promise<void> {
-  try {
-    const recent = await listRecentSessions(BASELINE_SAMPLE_LIMIT, isBaselineSample);
-    await adaptBaselineWpm((oldWpm) => calculateBaselineWpm(oldWpm, recent), resetAt);
-  } catch {
-    logger.warn('Could not update the adaptive reading baseline');
-  }
-}
-
 async function rateSession(
   sessionId: string,
   comprehensionScore: ComprehensionScore,
@@ -341,11 +323,11 @@ async function rateSession(
         isBaselineSample(session) !== isBaselineSample({ ...session, comprehensionScore }),
     };
   });
-  if (baselineChanged) await updateBaseline(resetAt);
+  if (baselineChanged) await updateAdaptiveBaseline(resetAt);
   return effectiveWpm;
 }
 
-async function endSession(payload: SessionEndPayload): Promise<void> {
+export async function endSession(payload: SessionEndPayload): Promise<void> {
   const completed = await withSessionWrite(async () => {
     const previous = await getSession(payload.sessionId);
     if (previous?.status === 'COMPLETED') return undefined;
@@ -357,16 +339,12 @@ async function endSession(payload: SessionEndPayload): Promise<void> {
         ? await applyHeartbeat({ ...final, sessionId: payload.sessionId }, resetAt)
         : previous;
     if (!session) return undefined;
-    if (isFlickerSession(session)) {
-      await deleteSession(session.id);
-      return undefined;
-    }
-    const endedAt = session.endedAt ?? session.startedAt + session.elapsedMs;
-    await updateSession(session.id, { status: 'COMPLETED', endedAt });
+    const settled = await settleOpenSession(session);
     await recomputeDailyStat(session.dateKey);
-    return { session: { ...session, status: 'COMPLETED' as const, endedAt }, resetAt };
+    return settled ? { session: settled, resetAt } : undefined;
   });
-  if (completed && isBaselineSample(completed.session)) await updateBaseline(completed.resetAt);
+  if (completed && isBaselineSample(completed.session))
+    await updateAdaptiveBaseline(completed.resetAt);
 }
 
 function setBadge(sender: chrome.runtime.MessageSender, text: string): void {

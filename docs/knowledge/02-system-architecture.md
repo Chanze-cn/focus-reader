@@ -3,7 +3,7 @@ doc_id: KB-02
 title: 系统架构与跨端消息通信规范
 status: ACTIVE
 last_updated: 2026-12-09
-related_reqs: [REQ-001, REQ-003, REQ-004, REQ-005, REQ-006, REQ-007, REQ-008]
+related_reqs: [REQ-001, REQ-003, REQ-004, REQ-005, REQ-006, REQ-007, REQ-008, REQ-009]
 ---
 
 # 02. 系统架构与跨端消息通信规范（System Architecture & Messaging Protocol）
@@ -35,6 +35,7 @@ flowchart TB
     subgraph LocalStorage["浏览器本地存储层"]
         IDB[("IndexedDB (Dexie.js)\nsessions / attentionSlices /\ndiagnosticEvents / dailyStats")]
         CStore[("chrome.storage.local\nuserSettings / siteRules")]
+        SessionStore[("chrome.storage.session\n活跃标签页与会话 ID")]
     end
 
     subgraph ExtensionViews["插件独立视图页"]
@@ -47,6 +48,7 @@ flowchart TB
     Popup <-->|"主动控制当前页辅助工具"| CS
     Repo <--> IDB
     Repo <--> CStore
+    Router <--> SessionStore
     Dash <-->|"直连读取聚合统计 & 导入导出 (同源 Extension Origin)"| Repo
     Popup <-->|"监听配置变更"| CStore
 ```
@@ -90,6 +92,10 @@ flowchart TB
 
 ### 3.1 Content Script -> Background 消息字典
 
+Background 在收到有效的启动或心跳后将发信标签与活跃会话 ID 关联。关闭标签时，`chrome.tabs.onRemoved` 从最后一次落库快照结算仍开放的会话，并清除对应映射。按串行队列协调同一后台中的消息、关页和清理。结算事务只处理仍开放的会话，迟到的 `SESSION_END` 不会重复写入已完成的会话或更新基线。
+
+`chrome.runtime.onStartup`、`onInstalled` 和看板入口均触发恢复扫描。Background 向仓储传入仍打开的标签页所关联的会话 ID，回收满 30 分钟未收到心跳的其余开放会话。看板初次挂载前等待该请求返回；遇到后台暂时不可用仍可加载本地看板。
+
 | `type` 枚举值 | 触发时机 | `payload` 核心字段 | Background 处理职责 |
 | :--- | :--- | :--- | :--- |
 | `PING` | 检查后台通信是否可用 | `{}` | 返回 `{ pong: true }`。 |
@@ -98,7 +104,9 @@ flowchart TB
 | `SESSION_SUBMIT_RATING` | 提交或修改 1–5 星理解度 | `SessionRatingPayload` 含 `sessionId`、`comprehensionScore` 和可选的 `heartbeat` | 在同一事务中刷新计数与未确认增量、保存评分、重算日汇总，返回 `{ effectiveWpm }`。已结束会话的基线样本资格变化时重算基线。 |
 | `SESSION_END` | SPA 切页、主动结束或 `pagehide` | `{ sessionId, finalHeartbeat?: Omit<SessionHeartbeatPayload, 'sessionId'> }` | 刷入最后一批增量，关闭角标。仅当 `elapsedMs < 5000 && readWords < 20` 时清理会话，其余置为 `COMPLETED` 并按资格更新基线。 |
 | `OPEN_DASHBOARD` | 用户从 Popup 或页面 HUD 打开看板 | `{ route?: string, sessionId?: string }` | 串行查找并复用当前扩展的 `dashboard.html` 标签页。显式提供参数时更新查询字符串，无参数时聚焦现有看板。返回 `{ tabId }`。 |
-| `UPDATE_HUD_SETTINGS` | 在 HUD 抽屉修改进度条开关或切换停靠角落 | `{ position?: HudPosition, showTopProgressBar?: boolean }` | 从发送方 HTTP(S) 地址确定站点，在设置写锁内合并停靠偏好和进度条设置。 |
+| `UPDATE_HUD_SETTINGS` | 页面提交 HUD 或高亮尺偏好 | `{ position?: HudPosition, showTopProgressBar?: boolean, rulerHeightPx?: number }` | 从发送方 HTTP(S) 地址确定站点。在设置写锁内合并站点停靠角落、全局进度条开关及全局高亮尺高度。高度接受 24–96 的有限数值，校验后四舍五入。 |
+
+看板入口向 Background 发送 `RECONCILE_STALE_SESSIONS`，负载为 `{}`，成功时返回 `{ ok: true, data: null }`。
 
 ### 3.2 Popup -> Content Script（或 Background）控制指令字典
 

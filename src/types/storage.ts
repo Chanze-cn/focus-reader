@@ -123,6 +123,7 @@ export interface UserSettings {
 export interface HudSettingsPatch {
   position?: HudPosition;
   showTopProgressBar?: boolean;
+  rulerHeightPx?: number;
 }
 
 export type SiteRulePolicy = 'FORCE_ALLOW' | 'BLOCK';

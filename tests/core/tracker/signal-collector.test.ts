@@ -128,6 +128,45 @@ describe('SignalCollector', () => {
     collector.dispose();
   });
 
+  it('expires micro activity after ten seconds and resets the window on new input', () => {
+    const collector = new SignalCollector(document, [], Date.now);
+    expect(collector.sample(Date.now()).hasMicroActivity).toBe(false);
+    window.dispatchEvent(new Event('wheel'));
+    vi.advanceTimersByTime(10_000);
+    expect(collector.sample(Date.now()).hasMicroActivity).toBe(true);
+    vi.advanceTimersByTime(1);
+    expect(collector.sample(Date.now()).hasMicroActivity).toBe(false);
+    window.dispatchEvent(new Event('mousemove'));
+    expect(collector.sample(Date.now()).hasMicroActivity).toBe(true);
+    collector.dispose();
+  });
+
+  it('reaches full scroll depth at the article bottom before a long comments area', () => {
+    const article = document.createElement('article');
+    document.body.append(article);
+    const bounds = vi
+      .spyOn(article, 'getBoundingClientRect')
+      .mockImplementation(() => new DOMRect(0, 100 - window.scrollY, 600, 1_500));
+    const collector = new SignalCollector(document, [], Date.now, article);
+    const visibility = vi.spyOn(document, 'visibilityState', 'get');
+    expect(collector.sample(Date.now()).maxScrollRatio).toBe(0);
+    vi.stubGlobal('scrollY', 400);
+    expect(collector.sample(Date.now()).maxScrollRatio).toBe(0.5);
+    visibility.mockReturnValue('hidden');
+    vi.stubGlobal('scrollY', 800);
+    window.dispatchEvent(new Event('scroll'));
+    expect(collector.sample(Date.now()).maxScrollRatio).toBe(0.5);
+    visibility.mockReturnValue('visible');
+    expect(collector.sample(Date.now()).maxScrollRatio).toBe(1);
+    bounds.mockReturnValue(new DOMRect(0, 0, 600, 500));
+    expect(collector.sample(Date.now()).maxScrollRatio).toBe(0.25);
+    article.remove();
+    expect(collector.sample(Date.now()).maxScrollRatio).toBe(0.25);
+    vi.stubGlobal('innerHeight', 4_000);
+    expect(collector.sample(Date.now()).maxScrollRatio).toBe(0);
+    collector.dispose();
+  });
+
   it('should reject a detached document without a viewport', () => {
     const detached = document.implementation.createHTMLDocument();
     expect(() => new SignalCollector(detached, [], Date.now)).toThrow('browser window');

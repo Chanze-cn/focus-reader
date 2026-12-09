@@ -118,6 +118,7 @@ flowchart TD
     UI --> CORE["src/core/* (纯领域算法引擎层)"]
     MSG --> STORE
     MSG --> CORE
+    STORE --> CORE
     STORE --> TYPES["src/types/* & src/utils/* (基础类型与工具层)"]
     CORE --> TYPES
 ```

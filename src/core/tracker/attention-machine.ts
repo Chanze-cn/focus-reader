@@ -63,12 +63,14 @@ export class ReadingProgress {
 
   advance(paragraphs: readonly ParagraphMeta[], state: AttentionState, durationMs: number): number {
     if ((state !== 'FOCUSED' && state !== 'SKIMMING') || durationMs <= 0) return 0;
-    const visibleWords = paragraphs.reduce((sum, paragraph) => sum + paragraph.wordCount, 0);
+    const unread = paragraphs.filter(
+      ({ index, wordCount }) => wordCount > 0 && !this.readParagraphs.has(index),
+    );
+    const visibleWords = unread.reduce((sum, paragraph) => sum + paragraph.wordCount, 0);
     if (visibleWords <= 0) return 0;
 
     let wordsRead = 0;
-    for (const paragraph of paragraphs) {
-      if (!paragraph.wordCount || this.readParagraphs.has(paragraph.index)) continue;
+    for (const paragraph of unread) {
       const dwell =
         (this.dwellMs.get(paragraph.index) ?? 0) +
         (paragraph.wordCount / visibleWords) * durationMs;

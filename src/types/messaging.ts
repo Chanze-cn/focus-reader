@@ -71,6 +71,7 @@ export interface SessionRatingPayload {
 interface BgMessageMap {
   PING: { payload: EmptyPayload; response: { pong: true } };
   OPEN_DASHBOARD: { payload: OpenDashboardPayload; response: { tabId: number } };
+  RECONCILE_STALE_SESSIONS: { payload: EmptyPayload; response: null };
   GET_TODAY_SUMMARY: { payload: EmptyPayload; response: TodaySummary };
   SESSION_START: {
     payload: SessionStartPayload;

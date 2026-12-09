@@ -45,13 +45,14 @@ max_lines_budget: 200
 | **自动激活门槛** | `isArticle` | HTTP(S) 且未命中内置 URL 排除，`totalWords >= minArticleWords`（默认 300）&& `linkDensity < 0.45` && 有效文本块 `>= 3`。手动或白名单用 `forceManual: true`，HTTP(S) 折算字数 `>= 30`。 |
 | **站点规则冲突** | `resolveTriggerPolicy` | 最长命中 pattern 优先，等长时 `BLOCK` 优先。无命中时由设置返回 `AUTO` 或 `MANUAL_WAIT`。 |
 | **预估阅读耗时** | `estimatedDurationMs` | `(totalWords / baselineWpm) * 60000`（初始默认 `baselineWpm = 220`） |
-| **段落已读判定** | `readWords` / `progressRatio` | 段落处于 `10%~80%` 活跃视口且在 `FOCUSED\|SKIMMING` 累计停留 `>= 0.25 * expectedReadMs` |
-| **1. 失焦分心态** | `DISTRACTED` | `!isTabVisible` \|\| (`!isWindowFocused` >= `3000ms`) \|\| `idleMs > clamp(viewportExpectedMs*1.8, 30s, 75s)` |
+| **微活动与正文滚深** | `hasMicroActivity` / `maxScrollRatio` | 收到交互后 `<=10s` 为有微活动。可见期间最深滚动位置 ÷ 正文底边距首屏底边的滚动距离（`[0,1]`）。正文短或失效时用整页可滚动高度。 |
+| **段落已读判定** | `readWords` / `progressRatio` | 段落处于 `10%~80%` 活跃视口且在 `FOCUSED\|SKIMMING` 累计停留 `>= 0.25 * expectedReadMs`。推进时长按可见、未读且字数为正的段落加权。 |
+| **1. 失焦分心态** | `DISTRACTED` | `!isTabVisible` \|\| (`!isWindowFocused` >= `3000ms`) \|\| `idleMs > clamp(viewportExpectedMs*1.8, 30s, 75s)`。可见标签页使用 `touchPopupInspection()` 提供默认 3 秒失焦豁免。 |
 | **2. 快速扫读态** | `SKIMMING` | 非分心且近 3s 视口扫过瞬时字速 `> max(baselineWpm * 3.2, 650)` |
 | **3. 卡顿停滞态** | `STALLED` | 非分心且有微操作，同一主导段停留 `> max(expectedMs * 2.5, 20000ms)` 或 15s 内回读 `>= 2` 次 |
 | **4. 专注阅读态** | `FOCUSED` | 除上述三态外的平稳推进与合理屏内静读；**专注率** `focusRate = focusedMs / max(tabVisibleMs, 1)` |
 | **向上回读事件** | `REGRESSION` | 单次上滚 `>= 140px` 跨 `>= 1` 段且停留 `>= 1500ms`（排除 2s 内直滚页首 `< 100px`），冷却 `3000ms` |
-| **专注 / 原始字速** | `focusedWpm` / `rawWpm` | 门槛 `activeReadingMs >= 20000 && readWords >= 60`。专注字速以 `max(focusedMs, 10000)` 为分母折算每分钟并取整，限制在 40–1200。原始字速以 `readWords` 和 `activeReadingMs` 计算。 |
+| **专注 / 原始字速** | `focusedWpm` / `rawWpm` | 共用门槛 `activeReadingMs >= 20000 && readWords >= 60`。专注另需 `focusedMs >= 15000 && focusedReadWords >= 40`，按 `focusedReadWords / focusedMs * 60000` 取整限制在 40–1200。未达专注门槛，专注与有效 WPM 都为 `null`。 |
 | **有效阅读速度** | `effectiveWpm` (`ewpm`) | `round(focusedWpm * factor)`；理解度 1~5 星系数：`1->0.40, 2->0.60, 3->0.80, 4->0.95, 5->1.00` (`null->1.0`) |
 | **HUD 自动自评** | `enablePostReadRatingPrompt` | 活跃、未失焦、HUD 可见且未评分。`progressRatio >= 0.85` 或 `maxScrollRatio >= 1 && focusedMs >= 30000` 时每会话提示一次，成功反馈 `2500ms` 后收起。 |
 | **基线滑动更新** | `baselineWpm` | 近 10 篇有效会话（评过分则需 `>=3星`）`focusedWpm` 中位数：`round(0.7*old + 0.3*median)` |
@@ -71,13 +72,15 @@ max_lines_budget: 200
   - `hudSitePositions` 按 `hostname` 保存角落偏好，缺省使用 `hudDefaultPosition`。`showTopProgressBar` 控制顶部进度条。
   - `setSiteHostPolicy` 在写锁内更新纯主机名规则。`null` 移除该规则，保留路径、通配符和上级域名规则。
   - `fr_history_reset_at` 在清空历史或覆盖还原时更新，为旧会话心跳和排队的基线更新提供检查时间。
+- **`chrome.storage.session`**。以 `fr_active_reading_tab:<tabId>` 记录会话 ID。关页按最后一次落库快照结算。启动、安装和看板入口回收无活动标签且至少 30 分钟未更新的开放会话。
 - **备份 V1**。`MERGE` 按会话 ID 去重并重算日表，`REPLACE` 恢复四张表、偏好与规则。CSV 使用 UTF-8 BOM。
 
 ---
 
 ## 5. 跨端消息总线速查 `<!-- @ai-card: messaging -->`
 - **通用 Background 路由**。`PING` 校验连接，`OPEN_DASHBOARD` 复用看板标签，`GET_TODAY_SUMMARY` 汇总当日指标。
-- **CS -> Background**。`SESSION_START` 确定基线，`SESSION_HEARTBEAT` 每 5 秒或状态变化时保存累计计数及未确认增量，`SESSION_SUBMIT_RATING` 可合并心跳并返回当次有效 WPM，`SESSION_END` 含最终增量并丢弃 `<5s && <20字` 的会话。`UPDATE_HUD_SETTINGS` 按发送方站点合并 HUD 显示偏好。
+- **CS -> Background**。`SESSION_START` 确定基线，`SESSION_HEARTBEAT` 每 5 秒或状态变化时保存累计计数及未确认增量，`SESSION_SUBMIT_RATING` 可合并心跳并返回当次有效 WPM，`SESSION_END` 含最终增量并丢弃 `<5s && <20字` 的会话。`UPDATE_HUD_SETTINGS` 合并站点停靠位置、全局进度条开关和全局 `rulerHeightPx`（24–96，校验后取整）。
+- **Dashboard -> Background**。`RECONCILE_STALE_SESSIONS` 在首次加载时触发会话收口。
 - **Popup -> CS / Background**。Popup 每 1 秒查询 `GET_ACTIVE_TAB_STATUS` 和 `GET_TODAY_SUMMARY`。`MANUAL_TOGGLE_TRACKING` 直接控制页面会话，`UPDATE_INPAGE_ASSIST` 更新内容端共享开关与折叠状态。`SITE_RULE_UPDATED` 使当前页重读已保存规则。有效策略为 `BLOCK` 时结束会话并隐藏 HUD。
 
 ---
@@ -108,6 +111,7 @@ max_lines_budget: 200
 | 本地 JSON 还原与 CSV 导出 | `src/storage/{backup-service,backup-schema}.ts`、`src/storage/repositories/stats-repo.ts#rebuildAllDailyStats` | `tests/storage/backup-service.test.ts`、`tests/storage/tracking.test.ts` | `KB-04` §3、`REQ-008` |
 | 跨端通信总线与 BG 路由 | `src/messaging/{bus,handlers}.ts`, `entrypoints/background.ts` | `tests/storage/messaging.test.ts` | `KB-02` §3 |
 | 心跳恢复、诊断更新与原子落库 | `src/messaging/tracking-handlers.ts`、`src/storage/repositories/session-repo.ts#withSessionWrite` | `tests/storage/tracking.test.ts`、`tests/core/tracker/session-controller.test.ts` | `KB-02` §3、`KB-04` §1 |
+| 关页与僵尸会话收口 | `src/messaging/tracking-lifecycle.ts`、`src/storage/repositories/session-repo.ts#reconcileStaleActiveSessions` | `tests/storage/tracking.test.ts` | `KB-02` §3、`KB-04` §1.7 |
 | 基础组件 / 三套主题 | `src/ui/primitives/*`, `src/ui/styles/*`, `src/hooks/use-dashboard-theme.ts` | `pnpm build` 与 Chromium 扩展验收 | `STD-04`, `REQ-001` |
 | 页面 Shadow HUD & 理解度自评 | `src/ui/hud/ReadingHudRoot.tsx`, `entrypoints/content.tsx`, `src/ui/styles/shadow-ui.css` | `tests/ui/hud/ReadingHudRoot.test.tsx`、`tests/core/tracker/session-controller.test.ts` | `STD-04` §5.1, `KB-03` §6.4, `REQ-004` |
 | 页面辅助开关共享状态 | `src/messaging/inpage-controls.ts#createInPageControls` | `tests/messaging/content-handlers.test.ts` | `KB-02` §2–3, `REQ-004` |

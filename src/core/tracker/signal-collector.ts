@@ -2,6 +2,7 @@ import type { ParagraphMeta } from '@/types/domain';
 import type { TickSignals } from './attention-machine';
 
 const SCROLL_WINDOW_MS = 3_000;
+export const MICRO_ACTIVITY_WINDOW_MS = 10_000;
 const VIEWPORT_TOP_RATIO = 0.1;
 const VIEWPORT_BOTTOM_RATIO = 0.8;
 const ACTIVITY_EVENTS = ['wheel', 'mousemove', 'keydown', 'touchstart'] as const;
@@ -29,13 +30,14 @@ export class SignalCollector {
   private height = -1;
   private unfocusedAt: number | null;
   private lastActivityAt: number;
-  private hasMicroActivity = false;
+  private receivedActivity = false;
   private deepestScrollY = 0;
 
   constructor(
     private readonly doc: Document,
     paragraphs: readonly ParagraphMeta[],
     private readonly now: () => number,
+    private readonly rootElement: HTMLElement | null = null,
   ) {
     if (!doc.defaultView) throw new Error('Reading signals require a browser window');
     this.view = doc.defaultView;
@@ -52,7 +54,7 @@ export class SignalCollector {
     const options = { passive: true, signal: this.listeners.signal };
     const activity = (): void => {
       this.lastActivityAt = this.now();
-      this.hasMicroActivity = true;
+      this.receivedActivity = true;
     };
     for (const event of ACTIVITY_EVENTS) this.view.addEventListener(event, activity, options);
     doc.addEventListener('selectionchange', activity, options);
@@ -60,7 +62,9 @@ export class SignalCollector {
       'scroll',
       () => {
         activity();
-        this.deepestScrollY = Math.max(this.deepestScrollY, this.view.scrollY);
+        if (this.doc.visibilityState === 'visible') {
+          this.deepestScrollY = Math.max(this.deepestScrollY, this.view.scrollY);
+        }
       },
       options,
     );
@@ -139,19 +143,23 @@ export class SignalCollector {
       first && first.words !== null && words !== null && recent3sScrollPx > 0
         ? (Math.max(0, words - first.words) * 60_000) / Math.max(1_000, time - first.time)
         : 0;
-    const scrollHeight = (this.doc.scrollingElement ?? this.doc.documentElement).scrollHeight;
-    this.deepestScrollY = Math.max(this.deepestScrollY, scrollY);
-    const maxScrollRatio =
-      scrollHeight > this.height
-        ? Math.min(1, this.deepestScrollY / (scrollHeight - this.height))
-        : 0;
+    const isTabVisible = this.doc.visibilityState === 'visible';
+    if (isTabVisible) this.deepestScrollY = Math.max(this.deepestScrollY, scrollY);
+    const idleDurationMs = Math.max(0, time - this.lastActivityAt);
+    const article = this.rootElement?.isConnected ? this.rootElement.getBoundingClientRect() : null;
+    const articleEndScrollY = article ? article.bottom + scrollY - this.height : 0;
+    const scrollEnd =
+      article && article.height > this.height && articleEndScrollY > 0
+        ? articleEndScrollY
+        : (this.doc.scrollingElement ?? this.doc.documentElement).scrollHeight - this.height;
+    const maxScrollRatio = scrollEnd > 0 ? Math.min(1, this.deepestScrollY / scrollEnd) : 0;
 
     return {
-      isTabVisible: this.doc.visibilityState === 'visible',
+      isTabVisible,
       isWindowFocused: this.unfocusedAt === null,
       unfocusedDurationMs: this.unfocusedAt === null ? 0 : Math.max(0, time - this.unfocusedAt),
-      idleDurationMs: Math.max(0, time - this.lastActivityAt),
-      hasMicroActivity: this.hasMicroActivity,
+      idleDurationMs,
+      hasMicroActivity: this.receivedActivity && idleDurationMs <= MICRO_ACTIVITY_WINDOW_MS,
       recent3sScrollPx,
       recent3sEstimatedTransientWpm,
       scrollY,
