@@ -3,7 +3,7 @@ req_id: REQ-003
 title: 实现注意力四态状态机、回读与卡顿诊断引擎及跨端心跳持久化闭环
 milestone: M2
 priority: P0
-status: READY
+status: DONE
 zone: "ZONE-TRACKER, ZONE-STORAGE-BUS"
 depends_on: [REQ-002]
 context_docs:
@@ -99,12 +99,14 @@ updated_at: 2026-12-09
 | 新增 | `src/core/tracker/diagnostics.ts` | 回读（Regression）、段落卡顿（Stall）、切出（TabSwitch）检测器 |
 | 新增 | `src/core/tracker/wpm-calculator.ts` | WPM / EWPM / 剩余时间预估与滑动基线平滑公式 |
 | 新增 | `src/core/tracker/session-controller.ts` | 串联检测器、信号采集、每秒状态更新与 5 秒心跳上报的会话协调器 |
-| 修改 | `src/storage/repositories/session-repo.ts` & `stats-repo.ts` | 完善游程切片合并写入、无效短会话清理、按日 `DailyStat` 实时重算与基线更新 |
-| 修改 | `src/messaging/handlers.ts` & `entrypoints/background.ts` | 接入完整会话生命周期消息路由与图标 Badge 更新 |
+| 修改 | `src/storage/repositories/session-repo.ts` & `src/storage/settings-store.ts` | 新增会话事务边界、诊断持续时间更新和基线设置写入，复用 `stats-repo.ts` 重算日统计 |
+| 修改 | `src/messaging/handlers.ts` | 通过既有 `entrypoints/background.ts` 注册会话生命周期消息与进度角标 |
 | 修改 | `entrypoints/content.tsx` | 接入站点规则检查、自动/延迟二次文章检测、SPA `wxt:locationchange` 切页会话轮转 |
+| 新增 | `src/messaging/{content-handlers,tracking-handlers}.ts` | 页面生命周期、消息校验、会话事务及速度与基线更新 |
 | 新增测试 | `tests/core/tracker/attention-machine.test.ts` | 使用 `vi.useFakeTimers()` 测试四态切换边界、动态发呆阈值、暂停恢复 |
 | 新增测试 | `tests/core/tracker/diagnostics.test.ts` | 测试正常回读 vs 滚回页首排除、3s 冷却防抖、段落卡顿热点识别 |
 | 新增测试 | `tests/core/tracker/wpm-calculator.test.ts` | 测试最低样本门槛、5 档理解度折算 EWPM、最近 10 篇中位数基线更新 |
+| 新增测试 | `tests/core/tracker/{signal-collector,session-controller}.test.ts`、`tests/messaging/content-handlers.test.ts`、`tests/storage/tracking.test.ts` | 验证被动采集、心跳与生命周期、SPA 轮转和事务恢复 |
 
 ---
 
@@ -116,15 +118,15 @@ updated_at: 2026-12-09
 ---
 
 ## 6. 验收标准清单（Acceptance Criteria）
-- [ ] **AC-1（四态准确性）**：单测验证平稳滚动保持 `FOCUSED`、超速滚动超过 3.2 倍基线进入 `SKIMMING`、切出 Tab 或无操作超时进入 `DISTRACTED`、单段停留超 2.5 倍预期（`>= 20s`）且有微操作进入 `STALLED`。
-- [ ] **AC-2（诊断准确性）**：向上回滚跨段停留记为 `REGRESSION`（快速回到顶部 `< 100px` 不误报）；卡顿段落记录前 48 字脱敏预览与卡顿时长。
-- [ ] **AC-3（持久化与游程合并）**：连续 60 秒专注阅读并历经 12 次 5 秒心跳后，`attentionSlices` 表仅合并为 1 条 `0ms ~ 60000ms` 的 `FOCUSED` 切片，`dailyStats` 当日数据同步准确更新。
-- [ ] **AC-4（性能与门禁）**：所有事件监听均带 `{ passive: true }`，`src/core/tracker/` 单测覆盖率 >= 88%，`pnpm typecheck && pnpm lint && pnpm test && pnpm build` 全部通过。
+- [x] **AC-1（四态准确性）**：单测验证平稳滚动保持 `FOCUSED`、超速滚动超过 3.2 倍基线进入 `SKIMMING`、切出 Tab 或无操作超时进入 `DISTRACTED`、单段停留超 2.5 倍预期（`>= 20s`）且有微操作进入 `STALLED`。
+- [x] **AC-2（诊断准确性）**：向上回滚跨段停留记为 `REGRESSION`（快速回到顶部 `< 100px` 不误报）；卡顿段落记录前 48 字脱敏预览与卡顿时长。
+- [x] **AC-3（持久化与游程合并）**：连续 60 秒专注阅读并历经 12 次 5 秒心跳后，`attentionSlices` 表仅合并为 1 条 `0ms ~ 60000ms` 的 `FOCUSED` 切片，`dailyStats` 当日数据同步准确更新。
+- [x] **AC-4（性能与门禁）**：所有事件监听均带 `{ passive: true }`，`src/core/tracker/` 单测覆盖率 >= 88%，`pnpm typecheck && pnpm lint && pnpm test && pnpm build` 全部通过。
 
 ---
 
 ## 7. Agent 交付收口检查单（Delivery & Writeback Checklist）
-- [ ] 已核对所有状态枚举与计算公式严格匹配 `docs/knowledge/03-attention-and-wpm-engine.md`。
-- [ ] 已在 `docs/knowledge/dev-logs/REQ-003-dev-log.md` 写入交接日志（清晰说明 `SessionController` 的状态订阅接口供 `REQ-004` / `REQ-006` 使用）。
-- [ ] 已将本文档顶部 `status` 及 `docs/requirements/REQ-INDEX.md` 中对应状态更新为 `DONE`。
-- [ ] 已按 `docs/standards/01-git-workflow.md` 从 `main` 基线切分支完成规范提交（携带 `[REQ-003]`），并通过 `--no-ff` 合并回 `main`、删除临时特性分支，确认最终停留在干净的 `main` 分支。
+- [x] 已核对所有状态枚举与计算公式严格匹配 `docs/knowledge/03-attention-and-wpm-engine.md`。
+- [x] 已在 `docs/knowledge/dev-logs/REQ-003-dev-log.md` 写入交接日志（清晰说明 `SessionController` 的状态订阅接口供 `REQ-004` / `REQ-006` 使用）。
+- [x] 已将本文档顶部 `status` 及 `docs/requirements/REQ-INDEX.md` 中对应状态更新为 `DONE`。
+- [x] 已按 `docs/standards/01-git-workflow.md` 从 `main` 切出特性分支并完成规范提交。已通过 `--no-ff` 合并回 `main`，删除临时特性分支并推送到 `origin/main`，确认本地 `main` 干净。

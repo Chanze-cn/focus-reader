@@ -16,6 +16,7 @@ export default defineConfig({
         'src/core/**': { lines: 85, branches: 85 },
         'src/core/detector/**': { lines: 90, branches: 90 },
         'src/core/site-rules/**': { lines: 90, branches: 90 },
+        'src/core/tracker/**': { lines: 88, branches: 88 },
         'src/storage/**': { lines: 80 },
       },
     },

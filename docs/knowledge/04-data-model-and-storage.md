@@ -91,6 +91,8 @@ export interface ReadingSession {
 
 `session-repo.appendOrMergeSlices` 在事务内按时间顺序追加。相邻同态区间合并，已覆盖的同态重试区间跳过，冲突重叠使整批回滚。
 
+页面按批次保留未确认切片。后台提交后才确认，重试沿用原批次边界。暂停期间保留自然时间偏移，切片可在恢复后继续追加。
+
 ```typescript
 export interface AttentionSlice {
   id?: number;                       // 自增主键
@@ -107,6 +109,8 @@ export interface AttentionSlice {
 ### 1.4 表 3：`diagnosticEvents`（阅读障碍与分心诊断明细表）
 
 记录单篇阅读过程中每一次回读、长难段落卡顿或切出分心的具体时间点与位置，供全屏看板「单篇深度复盘」在时间轴上打点定位。
+
+`appendDiagnosticEvents` 按同一会话内的类型、发生偏移和段落序号识别重复事件。卡顿和切出持续时间只在新值更大时更新。仅卡顿事件携带段落摘要。
 
 ```typescript
 export type DiagnosticEventType = 'REGRESSION' | 'STALL' | 'TAB_SWITCH';
@@ -128,7 +132,9 @@ export interface DiagnosticEvent {
 
 每次 `SESSION_HEARTBEAT` / `SESSION_END` / `SESSION_SUBMIT_RATING` 更新会话后，由 `stats-repo.ts` 同步重算当日（`dateKey`）汇总行，使全屏看板加载 90 天成长曲线与热力图达到 `< 15ms` 瞬开体验。
 
-M1 提供 `recomputeDailyStat(dateKey)`，`REQ-003` 可在会话写入事务中调用。汇总排除 `elapsedMs < 5000 && readWords < 20` 的瞬时会话，按 `progressRatio >= 0.85` 统计读完篇数。`avgFocusRate` 以当日累计停留时长加权。当天没有有效会话时清理汇总行。`getTodaySummary` 复用同一聚合口径，另计算平均有效 WPM，日表保存 WPM 中位数。
+`recomputeDailyStat(dateKey)` 与会话、切片和诊断变更使用同一写入事务。汇总排除 `elapsedMs < 5000 && readWords < 20` 的瞬时会话，按 `progressRatio >= 0.85` 统计读完篇数。`avgFocusRate` 以当日累计可见时长加权。当天没有有效会话时清理汇总行。`getTodaySummary` 复用同一聚合口径，另计算平均有效 WPM，日表保存 WPM 中位数。
+
+会话缺失时，后台用心跳附带的启动元数据和累计计数补建有效会话。过早的短读心跳保留在发送端等待重试。结束时清除满足闪退条件的会话及其明细。
 
 ```typescript
 export interface DailyStat {
@@ -156,6 +162,8 @@ export interface DailyStat {
 存储键统一收敛为两个顶层命名空间键：`fr_user_settings` 与 `fr_site_rules`。
 
 `settings-store.ts` 将已保存的有效字段合并到默认配置，变更通知订阅者。插件同源视图与后台通过 Web Locks 串行更新配置和规则，普通网页预览可读取默认配置。
+
+合格会话结束时，后台读取最近至多 10 个基线样本，在设置写锁内用 `adaptBaselineWpm` 平滑更新基线。用户关闭自适应时沿用其设置。
 
 ### 2.1 `UserSettings`（键名：`fr_user_settings`）
 

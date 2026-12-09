@@ -69,28 +69,29 @@ export interface ParagraphMeta {
 
 1. **活跃阅读视口带（Active Reading Viewport Band）**：
    - 定义浏览器视口高度 `vh` 的 **`10% ~ 80%`** 区间为核心视线阅读区。
-   - 使用 `IntersectionObserver`（`rootMargin: '-10% 0px -20% 0px'`, `threshold: [0, 0.25, 0.5, 0.75, 1.0]`）追踪当前处于活跃阅读区内的段落集合 `visibleParagraphs`。
+   - `SignalCollector` 将视口高度的 10% 和 20% 换算为上下负像素边距，用 `IntersectionObserver` 和阈值 `[0, 0.25, 0.5, 0.75, 1]` 追踪 `visibleParagraphs`。视口高度变化时更新观察器。
 2. **段落已读判定（Paragraph Read Qualification）**：
    - 当某段落处于活跃视口带且当前系统状态为 `FOCUSED` 或 `SKIMMING` 时，按各可见段落字数权重分配每秒阅读推进时长 `dwellFocusedMs`。
-   - 当某段落累计有效暴露时长达到 `0.25 × expectedReadMs`（即至少按不超过 4 倍基线速度扫过，而非一闪而过的极速拖拽滚动条），标记该段落为 **`isRead = true`**，将其 `wordCount` 计入 `readWords`。
+   - 当某段落累计有效暴露时长达到 `0.25 × expectedReadMs` 时，`ReadingProgress` 将其 `wordCount` 一次性计入 `readWords`。若该 Tick 为 `FOCUSED`，相同字数计入 `focusedReadWords`。
    - 真实阅读覆盖进度：`progressRatio = clamp(readWords / totalWords, 0, 1)`。
 
 ---
 
 ## 4. 注意力四态状态机（1-Second Tick 4-State Attention Machine）
 
-状态机每隔 **`TICK_INTERVAL_MS = 1000`（1 秒）** 执行一次纯函数转移评估 `evaluateAttentionTick(signals, context) -> AttentionState`。
+`SessionController` 在活跃期间每隔 **`TICK_INTERVAL_MS = 1000`（1 秒）** 调用纯函数 `evaluateAttentionTick(signals, context) -> AttentionState`。生命周期边界按实际经过时间结算最后一段区间。暂停时间计入自然跨度 `elapsedMs`，暂停期间四态时长、可见时长和覆盖进度停止累计。
 
 ### 4.1 输入信号向量（`TickSignals`）
 - `isTabVisible: boolean`（`document.visibilityState === 'visible'`）
 - `isWindowFocused: boolean`（`document.hasFocus()`）
 - `unfocusedDurationMs: number`（窗口连续失去焦点毫秒数）
 - `idleDurationMs: number`（距离最后一次 `scroll / wheel / mousemove / keydown / touchstart / selectionchange` 的静默毫秒数）
-- `recent3sScrollPx: number`（过去 3 秒内的净滚动像素位移与绝对滚动路径）
-- `recent3sEstimatedTransientWpm: number`（过去 3 秒视口跨越段落字数推算的瞬时扫过速度）
+- `hasMicroActivity: boolean`（本轮采样期间收到过被动交互信号，仅更新活动时间）
+- `recent3sScrollPx: number`（过去 3 秒内的净滚动像素位移）
+- `recent3sEstimatedTransientWpm: number`（以主导段位置估算跨越字数，主导段取距活跃视口中心最近的可见段落）
 - `currentViewportExpectedReadMs: number`（当前视口内所有可见未读完段落的合计预期阅读耗时）
 - `currentAnchorParagraphDwellMs: number`（视线停留在同一主导段落组未向下推进的持续毫秒数）
-- `hasRecentRegressionIn3s: boolean`（过去 3 秒内是否刚触发向上回读）
+- `context.recentRegressionCount: number`（过去 15 秒内有效回读次数）
 
 ### 4.2 四态判定优先级与状态转移规则（按优先级从高到低匹配）
 
@@ -118,7 +119,7 @@ stateDiagram-v2
    - 含义：用户正在快速浏览标题找重点，并非逐句精读（计入 `skimmingMs`，但不污染扎实精读的 `focusedWpm`）。
 
 3. **优先级 3：`STALLED`（阅读卡顿 / 停滞挣扎）**
-   - 在非 `DISTRACTED` 且有键鼠微活动（如鼠标在文字上反复移动、选词、或小幅上下微滚，`idleDurationMs <= 动态发呆阈值`）的前提下，满足任一：
+   - 在非 `DISTRACTED` 且有键鼠微活动（`hasMicroActivity`，并且 `idleDurationMs <= 动态发呆阈值`）的前提下，满足任一：
      - 当前视口主导段落持续停留未向下推进时长 `currentAnchorParagraphDwellMs > Math.max(anchorExpectedReadMs * 2.5, 20_000)`；
      - 15 秒滑动窗口内发生 `>= 2` 次向上回读事件（反复回看前文）。
    - 含义：用户并未离开电脑走神，而是在当前段落遇到了理解阻力、串行或注意力难以集中推进。
@@ -131,15 +132,19 @@ stateDiagram-v2
 ## 5. 阅读障碍与分心诊断算法（Regression & Stall Diagnostics）
 
 ### 5.1 向上回读检测（Upward Regression Detector）
-- 维护当前会话曾经稳定阅读到达过的最深滚动锚点 `highWaterScrollY` 与对应段落序号 `highWaterParagraphIndex`。
+- 以每轮连续上滚前最后采样的滚动位置和段落作为回读起点。会话覆盖指标单独累计最深滚动比例 `maxScrollRatio`。
 - 当检测到用户向上滚动满足：
   1. 单次连续上滚距离 `upwardDeltaPx >= 140`（过滤触控板微小抖动），且跨越了至少 `1` 个完整段落（当前视口中心段落序号 `<= previousParagraphIndex - 1`）；
-  2. 在回退后的前文位置停留超过 `1500ms`（过滤一口气滚回页面最顶部点导航栏的操作：若 2 秒内直接滚回 `scrollY < 100` 页首，视为操作导航而非阅读回读）；
+  2. 在回退后的前文位置停留至少 `1500ms`。若 2 秒内直接滚回 `scrollY < 100` 页首，视为导航；
   3. 距离上一次记录 `REGRESSION` 事件已超过 `3000ms` 冷却时间（Debounce）。
 - 则记录一次 `DiagnosticEvent(type: 'REGRESSION')`，`regressionCount += 1`。
 
 ### 5.2 段落卡顿热点识别（Paragraph Stall Hotspot）
-- 当某个具体段落 `ParagraphMeta` 累计停留时长超过 `max(2.5 × expectedReadMs, 20_000ms)` 且期间状态进入 `STALLED` 时，记录一次 `DiagnosticEvent(type: 'STALL', paragraphIndex, paragraphPreview, durationMs)`（同一段落单次会话最多记 1 个主热点并累加卡顿总时长，避免重复刷屏）。
+- 当某个具体段落累计作为主导段的停留时间超过 `max(2.5 × expectedReadMs, 20_000ms)`，且当前状态为 `STALLED` 时，记录一次 `DiagnosticEvent(type: 'STALL', paragraphIndex, paragraphPreview, durationMs)`。同一会话中的同一段落沿用事件偏移，后续卡顿累加到该事件。
+
+### 5.3 标签切出记录
+
+活跃会话收到隐藏事件时记下 `TAB_SWITCH` 的离开偏移。重回可见、暂停或结束时补充持续时间。隐藏期间定时器受到节流时，仍按两个生命周期边界之间的实际时间结算。
 
 ---
 

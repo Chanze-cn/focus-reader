@@ -1,9 +1,16 @@
 import { getTodaySummary } from '@/storage/repositories/stats-repo';
-import type { BgResponse, MessageResult, OpenDashboardPayload } from '@/types/messaging';
+import type {
+  BgMessageType,
+  BgResponse,
+  MessageResult,
+  OpenDashboardPayload,
+} from '@/types/messaging';
 import { isRecord } from '@/utils/is-record';
 import { createLogger } from '@/utils/logger';
+import { sendToTab } from './bus';
+import { handleTrackingMessage } from './tracking-handlers';
 
-type FoundationResponse = BgResponse<'PING' | 'OPEN_DASHBOARD' | 'GET_TODAY_SUMMARY'>;
+type BackgroundResponse = MessageResult<BgResponse<BgMessageType>>;
 
 const logger = createLogger('Messaging');
 let dashboardQueue = Promise.resolve();
@@ -43,7 +50,10 @@ function openDashboard(payload: OpenDashboardPayload): Promise<BgResponse<'OPEN_
   return pending;
 }
 
-async function handleMessage(message: unknown): Promise<MessageResult<FoundationResponse>> {
+async function handleMessage(
+  message: unknown,
+  sender: chrome.runtime.MessageSender,
+): Promise<BackgroundResponse> {
   if (!isRecord(message) || !isRecord(message.payload)) {
     return { ok: false, error: '消息格式无效' };
   }
@@ -67,6 +77,18 @@ async function handleMessage(message: unknown): Promise<MessageResult<Foundation
       case 'GET_TODAY_SUMMARY':
         if (Object.keys(payload).length === 0) return { ok: true, data: await getTodaySummary() };
         break;
+      case 'GET_ACTIVE_TAB_STATUS': {
+        if (Object.keys(payload).length !== 0) break;
+        const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+        return tab?.id === undefined
+          ? { ok: false, error: '当前没有可查询的标签页' }
+          : await sendToTab(tab.id, { type, payload: {} });
+      }
+      case 'SESSION_START':
+      case 'SESSION_HEARTBEAT':
+      case 'SESSION_SUBMIT_RATING':
+      case 'SESSION_END':
+        return await handleTrackingMessage(type, payload, sender);
       default:
         return { ok: false, error: '不支持的后台消息' };
     }
@@ -80,10 +102,11 @@ async function handleMessage(message: unknown): Promise<MessageResult<Foundation
 export function registerBackgroundHandlers(): () => void {
   const onMessage = (
     message: unknown,
-    _sender: chrome.runtime.MessageSender,
-    sendResponse: (response: MessageResult<FoundationResponse>) => void,
-  ): true => {
-    void handleMessage(message).then(sendResponse);
+    sender: chrome.runtime.MessageSender,
+    sendResponse: (response: BackgroundResponse) => void,
+  ): true | false => {
+    if (sender.id !== chrome.runtime.id) return false;
+    void handleMessage(message, sender).then(sendResponse);
     return true;
   };
   chrome.runtime.onMessage.addListener(onMessage);
