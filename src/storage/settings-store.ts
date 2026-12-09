@@ -3,6 +3,7 @@ import {
   THEMES,
   type HudSettingsPatch,
   type SiteRule,
+  type SiteRulePolicy,
   type UserSettings,
 } from '@/types/storage';
 import { isRecord } from '@/utils/is-record';
@@ -156,10 +157,47 @@ function isSiteRule(value: unknown): value is SiteRule {
   );
 }
 
+function readSiteRules(rules: unknown): SiteRule[] {
+  return Array.isArray(rules) ? rules.filter(isSiteRule) : [];
+}
+
 export async function getSiteRules(): Promise<SiteRule[]> {
   const stored = await globalThis.chrome?.storage?.local?.get(SITE_RULES_KEY);
-  const rules: unknown = stored?.[SITE_RULES_KEY];
-  return Array.isArray(rules) ? rules.filter(isSiteRule) : [];
+  return readSiteRules(stored?.[SITE_RULES_KEY]);
+}
+
+export function subscribeSiteRules(cb: (rules: SiteRule[]) => void): () => void {
+  const event = globalThis.chrome?.storage?.onChanged;
+  const onChange = (changes: Record<string, chrome.storage.StorageChange>, area: string): void => {
+    const change = changes[SITE_RULES_KEY];
+    if (area === 'local' && change) cb(readSiteRules(change.newValue));
+  };
+  event?.addListener(onChange);
+  return () => event?.removeListener(onChange);
+}
+
+export function isSiteHostRule(rule: SiteRule, hostname: string): boolean {
+  const pattern = rule.pattern.trim().toLowerCase().replace(/\/$/, '').replace(/\.$/, '');
+  return pattern === hostname.toLowerCase().replace(/\.$/, '');
+}
+
+export function setSiteHostPolicy(hostname: string, policy: SiteRulePolicy | null): Promise<void> {
+  const pattern = hostname.toLowerCase().replace(/\.$/, '');
+  return writeLocal(async (local) => {
+    const rules = await getSiteRules();
+    const existing = rules.find((rule) => isSiteHostRule(rule, pattern));
+    const updated = rules.filter((rule) => !isSiteHostRule(rule, pattern));
+    if (policy !== null) {
+      updated.push({
+        id: existing?.id ?? crypto.randomUUID(),
+        createdAt: existing?.createdAt ?? Date.now(),
+        ...(existing?.note !== undefined && { note: existing.note }),
+        pattern,
+        policy,
+      });
+    }
+    await local.set({ [SITE_RULES_KEY]: updated });
+  });
 }
 
 export function upsertSiteRule(rule: SiteRule): Promise<void> {

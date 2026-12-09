@@ -62,20 +62,21 @@ flowchart TB
 
 `entrypoints/content.tsx` 通过 WXT `createShadowRootUi` 将 `ReadingHudRoot` 挂载到 `fr-reading-ui`。在 `cssInjectionMode: 'ui'` 下，`shadow-ui.css` 只进入 Shadow DOM。HUD 在文章会话处于 `ACTIVE` 或 `PAUSED` 时渲染。全屏时隐藏 HUD，打印时隐藏 Shadow 容器。上下文失效时，WXT 移除容器并卸载 React。
 
-`src/messaging/content-handlers.ts#registerContentTracking` 将 `resolveTriggerPolicy` 与 `detectAndExtractArticle` 接入页面生命周期。检测成功后创建 `SessionController`，以 1 秒 Tick 更新快照并通过消息总线持久化。HUD 通过 `onControllerChange` 切换会话，再由 `subscribeSnapshot` 更新数据。Popup 可以直接查询页面状态，或经后台转发至当前激活标签页。
+`src/messaging/content-handlers.ts#registerContentTracking` 将 `resolveTriggerPolicy` 与 `detectAndExtractArticle` 接入页面生命周期。检测成功后创建 `SessionController`，以 1 秒 Tick 更新快照并通过消息总线持久化。HUD 通过 `onControllerChange` 切换会话，再由 `subscribeSnapshot` 更新数据。
 
 `src/messaging/inpage-controls.ts#createInPageControls` 为 HUD、内容端消息和下游辅助组件提供同一份设置与 `InPageAssistState`。设置变更通过 `subscribeSettings` 推送。辅助开关和胶囊折叠状态在 SPA 切页或页面退出时重置为默认值。
 
 现代知识网站（如掘金、知乎、Medium、Notion、GitHub Docs、语雀）大量采用单页应用（SPA，`pushState` / `replaceState`）切页。Content Script 必须支持无刷新切页生命周期管理：
 
 1. **初始触发时机**：`runAt: 'document_idle'`。先通过 `rule-matcher.ts` 检查当前 URL 是否命中黑名单：
-   - 策略为 **`BLOCK`** 或 **`MANUAL_WAIT`** 时等待 Popup 的手动开启消息。
+   - **`BLOCK`** 禁用当前页的阅读监控，也拦截手动开启。**`MANUAL_WAIT`** 等待 Popup 的手动开启消息。
    - 策略为 **`FORCE_ALLOW`** 或 **`AUTO`** 时，延迟 `600ms` 等待正文渲染后运行检测器。白名单或显式手动开启时传入 `forceManual: true`。
    - 若初始正文未加载完，启动最多 8 秒的 `MutationObserver`，每 500ms 至多重测一次。检测成功、超时、切页或上下文销毁时断开观察器。
 2. **SPA URL 变更监听**。监听 WXT 的 `wxt:locationchange` 与 Chromium Navigation API 的 `currententrychange`，以生效后的 pathname 和 search 比较页面地址，忽略 `#hash`。
    - 确认切换后立即发送携带 `finalHeartbeat` 的 `SESSION_END`，断开旧段落观察器并检测新页面。
 3. **标签页关闭与隐藏**。标签隐藏时进入 `DISTRACTED` 并立即发心跳，恢复可见时写回离开时长。`pagehide` 直接提交未确认增量，往返缓存恢复时重新检测。
 4. **暂停与恢复**。暂停时结算并同步已采集数据，停用段落观察和采样。恢复时重新采样，注意力切片保留暂停间隔。
+5. **站点策略即时生效**。内容端响应 `SITE_RULE_UPDATED`，也订阅本地规则变更。有效策略切换为 `BLOCK` 时，提交最终心跳、结束会话并隐藏 HUD。允许自动触发且当前无会话时按新策略重新检测。仍允许监控时，现有活跃或暂停会话继续保留。
 
 ---
 
@@ -102,9 +103,12 @@ flowchart TB
 | `type` 枚举值 | 发送目标 | `payload` 核心字段 | 接收端行为 |
 | :--- | :--- | :--- | :--- |
 | `GET_ACTIVE_TAB_STATUS` | Content Script 或 Background 转发 | `{}` | 返回文章识别结果、`LiveSessionSnapshot` 和辅助工具状态。 |
-| `MANUAL_TOGGLE_TRACKING` | Content Script | `{ action: 'START' \| 'PAUSE' \| 'RESUME' \| 'STOP' }` | 在未自动识别的网页强制启动阅读追踪，或暂停/恢复当前追踪。 |
+| `MANUAL_TOGGLE_TRACKING` | Content Script | `{ action: 'START' \| 'PAUSE' \| 'RESUME' \| 'STOP' }` | 启动、暂停、恢复或结束当前页追踪。有效策略为 `BLOCK` 时保持禁用。 |
+| `SITE_RULE_UPDATED` | Content Script | `{}` | 重新读取已保存规则，按当前 URL 重新应用有效策略并返回 `ActiveTabStatus`。 |
 | `UPDATE_INPAGE_ASSIST` | Content Script | `InPageAssistPatch` 含高亮尺、排版净化、Pacer、目标速度及胶囊折叠状态的可选更新 | 更新页面内共享状态并返回 `InPageAssistState`。HUD 即时显示状态，阅读辅助层由 `REQ-006` 订阅接入。 |
-| `GET_TODAY_SUMMARY` | Background | `{}` | 返回 `{ dateKey, totalFocusedMs, totalReadWords, avgFocusRate, avgEffectiveWpm }`。有效 WPM 取当日非空样本的算术平均值并取整，无有效速度样本时返回 `null`。 |
+| `GET_TODAY_SUMMARY` | Background | `{}` | 返回 `{ dateKey, totalFocusedMs, totalReadWords, avgFocusRate, avgEffectiveWpm }`。优先读取当日汇总行。有效 WPM 取当日非空样本的算术平均值并取整，无有效速度样本时返回 `null`。 |
+
+`src/hooks/use-popup-controller.ts#usePopupController` 在 Popup 打开时每 1000ms 查询激活标签页的快照与今日简报，关闭时清理定时器和订阅。系统页面跳过内容端消息，未连接的 HTTP(S) 标签页提供刷新操作。用户切换站点策略时先保存本地规则，再通知当前标签页。其他已打开页面通过存储变更通知应用规则。
 
 看板骨架识别 `overview`、`sessions`、`training` 和 `settings` 四个 `route` 值。`sessions` 用于进入单篇复盘导航，具体会话详情由 `REQ-007` 接入。
 

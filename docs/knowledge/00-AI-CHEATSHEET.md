@@ -64,17 +64,18 @@ max_lines_budget: 200
   - `sessions`: `'id, url, domain, status, startedAt, dateKey, isPacerUsed'`（按 Pacer 筛选时过滤布尔字段）
   - `attentionSlices`: `'++id, sessionId, [sessionId+startOffsetMs], state'` *(必须做连续同状态 RLE 游程合并！)*
   - `diagnosticEvents`: `'++id, sessionId, type, [sessionId+type]'` *(`type`: `'REGRESSION' | 'STALL' | 'TAB_SWITCH'`)*
-  - `dailyStats`: `'dateKey'` *(主键 `'YYYY-MM-DD'`，核心流畅度指标：`regressionsPer1kWords` 每千字回读次数)*
+  - `dailyStats`: `'dateKey'` *(主键 `'YYYY-MM-DD'`，含每千字回读次数 `regressionsPer1kWords` 与今日简报使用的 `avgEffectiveWpm`)*
 - **`chrome.storage.local` 键名（`src/storage/settings-store.ts`）**：
   - `fr_user_settings` (`UserSettings`，默认 `theme: 'light'`) | `fr_site_rules` (`SiteRule[]`, `policy`: `'FORCE_ALLOW' | 'BLOCK'`)
   - `hudSitePositions` 按 `hostname` 保存角落偏好，缺省使用 `hudDefaultPosition`。`showTopProgressBar` 控制顶部进度条。
+  - `setSiteHostPolicy` 在写锁内更新纯主机名规则。`null` 移除该规则，保留路径、通配符和上级域名规则。
 
 ---
 
 ## 5. 跨端消息总线速查 `<!-- @ai-card: messaging -->`
 - **通用 Background 路由**。`PING` 校验连接，`OPEN_DASHBOARD` 复用看板标签，`GET_TODAY_SUMMARY` 汇总当日指标。
 - **CS -> Background**。`SESSION_START` 确定基线，`SESSION_HEARTBEAT` 每 5 秒或状态变化时保存累计计数及未确认增量，`SESSION_SUBMIT_RATING` 可合并心跳并返回当次有效 WPM，`SESSION_END` 含最终增量并丢弃 `<5s && <20字` 的会话。`UPDATE_HUD_SETTINGS` 按发送方站点合并 HUD 显示偏好。
-- **Popup -> CS / Background**。`GET_ACTIVE_TAB_STATUS` 可由后台转发，`MANUAL_TOGGLE_TRACKING` 直接控制页面会话，`GET_TODAY_SUMMARY` 由后台处理。`UPDATE_INPAGE_ASSIST` 更新内容端共享开关与折叠状态。
+- **Popup -> CS / Background**。Popup 每 1 秒查询 `GET_ACTIVE_TAB_STATUS` 和 `GET_TODAY_SUMMARY`。`MANUAL_TOGGLE_TRACKING` 直接控制页面会话，`UPDATE_INPAGE_ASSIST` 更新内容端共享开关与折叠状态。`SITE_RULE_UPDATED` 使当前页重读已保存规则。有效策略为 `BLOCK` 时结束会话并隐藏 HUD。
 
 ---
 
@@ -98,7 +99,7 @@ max_lines_budget: 200
 | Pacer 渐进配速调度算法 | `src/core/pacer/pacer-engine.ts` | `tests/core/pacer/pacer-engine.test.ts` | `KB-03` §6.3, `REQ-006` |
 | 看板趋势与耐力分桶统计纯函数 | `src/core/analytics/reading-insights.ts` | `tests/core/analytics/*.test.ts` | `REQ-007` |
 | Dexie v1 / 会话 / 按日汇总 | `src/storage/db.ts`, `src/storage/repositories/*` | `tests/storage/session-repo.test.ts` | `KB-04`, `REQ-001` |
-| 配置 / 站点规则 / JSON 与 CSV 备份 | `src/storage/{settings-store,backup-service}.ts` | `tests/storage/settings-store.test.ts` | `KB-04`, `REQ-001`, `REQ-008` |
+| 配置 / 站点规则 / JSON 与 CSV 备份 | `src/storage/{settings-store,backup-service}.ts` | `tests/storage/settings-store.test.ts` | `KB-04`, `REQ-001/005/008` |
 | 跨端通信总线与 BG 路由 | `src/messaging/{bus,handlers}.ts`, `entrypoints/background.ts` | `tests/storage/messaging.test.ts` | `KB-02` §3 |
 | 心跳恢复、诊断更新与原子落库 | `src/messaging/tracking-handlers.ts`、`src/storage/repositories/session-repo.ts#withSessionWrite` | `tests/storage/tracking.test.ts`、`tests/core/tracker/session-controller.test.ts` | `KB-02` §3、`KB-04` §1 |
 | 基础组件 / 三套主题 | `src/ui/primitives/*`, `src/ui/styles/*`, `src/hooks/use-dashboard-theme.ts` | `pnpm build` 与 Chromium 扩展验收 | `STD-04`, `REQ-001` |
@@ -106,5 +107,5 @@ max_lines_budget: 200
 | 页面辅助开关共享状态 | `src/messaging/inpage-controls.ts#createInPageControls` | `tests/messaging/content-handlers.test.ts` | `KB-02` §2–3, `REQ-004` |
 | 阅读时长与字数格式化 | `src/utils/format.ts` | `tests/utils/format.test.ts` | `REQ-004` |
 | 高亮尺 & 排版净化 & Pacer 视图 | `src/ui/assist/*` | `tests/ui/assist/*.test.ts` | `STD-04` §5.2, `REQ-006` |
-| 360px Popup 控制台 | `src/ui/popup/*`, `entrypoints/popup/*` | `tests/ui/popup/App.test.tsx` | `STD-04` §5.3, `REQ-001`, `REQ-005` |
+| 360px Popup 控制台与今日简报 | `src/ui/popup/*`, `src/hooks/use-popup-controller.ts`, `entrypoints/popup/*` | `tests/ui/popup/App.test.tsx`、`tests/storage/session-repo.test.ts` | `STD-04` §5.3, `KB-02` §3.2, `KB-04` §1.5, `REQ-005` |
 | 全屏看板与设置中心 | `src/ui/dashboard/**`, `entrypoints/dashboard/*` | `tests/ui/dashboard/*.test.tsx` | `STD-04` §5.4, `REQ-007/008` |

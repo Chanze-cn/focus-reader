@@ -80,6 +80,7 @@ export interface DailyStat {
   avgFocusRate: number;
   medianFocusedWpm: number | null;
   medianEffectiveWpm: number | null;
+  avgEffectiveWpm?: number | null;
   totalRegressions: number;
   regressionsPer1kWords: number;
   pacerSessionCount: number;

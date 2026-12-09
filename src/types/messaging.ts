@@ -100,6 +100,7 @@ export type InPageAssistPatch = Partial<Omit<InPageAssistState, 'pacerTargetWpm'
 
 interface TabMessageMap {
   GET_ACTIVE_TAB_STATUS: { payload: EmptyPayload; response: ActiveTabStatus };
+  SITE_RULE_UPDATED: { payload: EmptyPayload; response: ActiveTabStatus };
   MANUAL_TOGGLE_TRACKING: {
     payload: { action: 'START' | 'PAUSE' | 'RESUME' | 'STOP' };
     response: ActiveTabStatus;

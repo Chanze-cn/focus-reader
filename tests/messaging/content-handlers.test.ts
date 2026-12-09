@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ContentScriptContext } from 'wxt/utils/content-script-context';
 import { registerContentTracking } from '@/messaging/content-handlers';
 import { createInPageControls } from '@/messaging/inpage-controls';
-import { updateSettings } from '@/storage/settings-store';
+import { setSiteHostPolicy, updateSettings } from '@/storage/settings-store';
 import { stubReaderViewport } from '../core/tracker/fixtures';
 
 let lifecycle: AbortController;
@@ -47,6 +47,60 @@ function context(): ContentScriptContext {
 }
 
 describe('content tracking lifecycle', () => {
+  it('should start a short page manually and apply host rules to the open page without a reload', async () => {
+    document.querySelector('article')!.innerHTML = `<p>${'文'.repeat(100)}</p>`;
+    const controls = createInPageControls();
+    const getController = registerContentTracking(context(), { controls });
+    await vi.advanceTimersByTimeAsync(600);
+    expect(getController()).toBeNull();
+
+    await expect(
+      chrome.runtime.sendMessage({
+        type: 'MANUAL_TOGGLE_TRACKING',
+        payload: { action: 'START' },
+      }),
+    ).resolves.toMatchObject({ ok: true, data: { snapshot: { status: 'ACTIVE' } } });
+    const first = getController();
+    controls.updateAssist({ rulerEnabled: true });
+    await setSiteHostPolicy(location.hostname, 'BLOCK');
+    const update = { type: 'SITE_RULE_UPDATED', payload: {} };
+    await expect(chrome.runtime.sendMessage(update)).resolves.toMatchObject({
+      ok: true,
+      data: { snapshot: null, assist: { rulerEnabled: false } },
+    });
+    expect(getController()).toBeNull();
+    expect(first?.getSnapshot().status).toBe('COMPLETED');
+    expect(chrome.runtime.sendMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'SESSION_END' }),
+    );
+    await expect(
+      chrome.runtime.sendMessage({
+        type: 'MANUAL_TOGGLE_TRACKING',
+        payload: { action: 'START' },
+      }),
+    ).resolves.toMatchObject({ ok: true, data: { snapshot: null } });
+
+    await setSiteHostPolicy(location.hostname, 'FORCE_ALLOW');
+    await expect(chrome.runtime.sendMessage(update)).resolves.toMatchObject({
+      ok: true,
+      data: { snapshot: { status: 'ACTIVE' } },
+    });
+    const second = getController();
+    expect(second).not.toBe(first);
+    await chrome.runtime.sendMessage(update);
+    expect(getController()).toBe(second);
+    expect(chrome.runtime.sendMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'SESSION_START',
+        payload: expect.objectContaining({ triggerMode: 'WHITELIST' }),
+      }),
+    );
+
+    await setSiteHostPolicy(location.hostname, 'BLOCK');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(getController()).toBeNull();
+  });
+
   it('should rotate the session on the committed SPA entry and keep it across hash changes', async () => {
     const onControllerChange = vi.fn();
     const getController = registerContentTracking(context(), { onControllerChange });

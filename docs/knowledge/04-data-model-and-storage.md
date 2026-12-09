@@ -132,7 +132,9 @@ export interface DiagnosticEvent {
 
 每次 `SESSION_HEARTBEAT` / `SESSION_END` / `SESSION_SUBMIT_RATING` 更新会话后，由 `stats-repo.ts` 同步重算当日（`dateKey`）汇总行，使全屏看板加载 90 天成长曲线与热力图达到 `< 15ms` 瞬开体验。
 
-`recomputeDailyStat(dateKey)` 与会话、切片和诊断变更使用同一写入事务。汇总排除 `elapsedMs < 5000 && readWords < 20` 的瞬时会话，按 `progressRatio >= 0.85` 统计读完篇数。`avgFocusRate` 以当日累计可见时长加权。当天没有有效会话时清理汇总行。`getTodaySummary` 复用同一聚合口径，另计算平均有效 WPM，日表保存 WPM 中位数。
+`recomputeDailyStat(dateKey)` 与会话、切片和诊断变更使用同一写入事务。汇总排除 `elapsedMs < 5000 && readWords < 20` 的瞬时会话，按 `progressRatio >= 0.85` 统计读完篇数。`avgFocusRate` 以当日累计可见时长加权。`avgEffectiveWpm` 保存有效速度样本的算术平均值并取整。当天没有有效会话时清理汇总行。
+
+`getTodaySummary` 优先读取当日汇总行。旧行缺少 `avgEffectiveWpm` 时，在同一个只读事务内按该日期的会话计算均值。两种记录均使用 Dexie v1 的相同索引。
 
 会话缺失时，后台用心跳附带的启动元数据和累计计数补建有效会话。过早的短读心跳保留在发送端等待重试。结束时清除满足闪退条件的会话及其明细。
 
@@ -149,6 +151,7 @@ export interface DailyStat {
   avgFocusRate: number;              // 当日加权平均专注率 (0~1)
   medianFocusedWpm: number | null;   // 当日有效会话专注 WPM 中位数
   medianEffectiveWpm: number | null; // 当日有效阅读速度 EWPM 中位数
+  avgEffectiveWpm?: number | null;  // 当日有效阅读速度算术平均值。旧记录可缺省
   totalRegressions: number;          // 当日总回读次数
   regressionsPer1kWords: number;     // 每千字平均回读率（衡量阅读流畅度改善的核心指标！）
   pacerSessionCount: number;         // 当日使用 Pacer 训练的次数
@@ -230,6 +233,8 @@ export interface SiteRule {
 | `https://docs.example:8443/guide` | 显式指定的协议和端口均须匹配。 |
 
 同时命中时取去除首尾空白后最长的 `pattern`。等长时 `BLOCK` 优先，相同策略保留首个命中。未命中时 `MANUAL_ONLY` 返回 `MANUAL_WAIT`，`AUTO` 返回 `AUTO`。
+
+Popup 用 `settings-store.ts#setSiteHostPolicy` 更新当前主机名的纯域名规则。传入 `null` 即移除该规则并使用常规匹配。等价的大小写、末尾点号和根路径写法合并为一条。上级域名、显式协议、端口和路径等规则继续参与匹配。其他规则生效时，Popup 显示该规则。`subscribeSiteRules` 将已保存规则的变更推送给 Popup 和内容端。
 
 ---
 

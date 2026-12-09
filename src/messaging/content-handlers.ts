@@ -3,9 +3,14 @@ import {
   detectAndExtractArticle,
   type ArticleDetectionResult,
 } from '@/core/detector/article-detector';
-import { resolveTriggerPolicy } from '@/core/site-rules/rule-matcher';
+import { resolveTriggerPolicy, type EffectiveTriggerPolicy } from '@/core/site-rules/rule-matcher';
 import { SessionController } from '@/core/tracker/session-controller';
-import { getSettings, getSiteRules, subscribeSettings } from '@/storage/settings-store';
+import {
+  getSettings,
+  getSiteRules,
+  subscribeSettings,
+  subscribeSiteRules,
+} from '@/storage/settings-store';
 import type { InPageAssistState, TriggerMode } from '@/types/domain';
 import type { ActiveTabStatus, InPageAssistPatch, MessageResult } from '@/types/messaging';
 import { isRecord } from '@/utils/is-record';
@@ -19,6 +24,8 @@ const DETECTION_WINDOW_MS = 8_000;
 const MUTATION_PROBE_MS = 500;
 const logger = createLogger('PageTracking');
 const ASSIST_TOGGLES = ['rulerEnabled', 'cleanTypographyEnabled', 'pacerEnabled', 'hudCollapsed'];
+
+type DetectionTrigger = 'scheduled' | 'manual' | 'site-rule';
 
 interface ContentTrackingOptions {
   controls?: InPageControls;
@@ -58,6 +65,10 @@ export function registerContentTracking(
   let settingsRevision = 0;
   let isArticle = false;
   let generation = 0;
+  let pageRevision = 0;
+  let pageHidden = false;
+  let appliedPolicy: EffectiveTriggerPolicy | undefined;
+  let detectionQueue = Promise.resolve();
   let probe: MutationObserver | undefined;
   let probeTimer: number | undefined;
   let probeTimeout: number | undefined;
@@ -65,6 +76,7 @@ export function registerContentTracking(
     settingsRevision += 1;
     controls.setSettings(settings);
   });
+  const unsubscribeSiteRules = subscribeSiteRules(() => void requestDetection('site-rule'));
 
   function cancelDetection(): void {
     generation += 1;
@@ -109,10 +121,16 @@ export function registerContentTracking(
     return result;
   }
 
-  async function detect(manual: boolean): Promise<void> {
-    cancelDetection();
-    const attempt = generation;
-    const current = (): boolean => ctx.isValid && attempt === generation && url === pageKey();
+  function requestDetection(trigger: DetectionTrigger): Promise<void> {
+    const revision = pageRevision;
+    detectionQueue = detectionQueue.then(() => detect(trigger, revision));
+    return detectionQueue;
+  }
+
+  async function detect(trigger: DetectionTrigger, page: number): Promise<void> {
+    const current = (): boolean =>
+      ctx.isValid && !pageHidden && page === pageRevision && url === pageKey();
+    if (!current()) return;
     try {
       const revision = settingsRevision;
       const [config, rules] = await Promise.all([getSettings(), getSiteRules()]);
@@ -120,7 +138,19 @@ export function registerContentTracking(
       if (revision === settingsRevision) controls.setSettings(config);
       const { settings } = controls.getSnapshot();
       const { policy } = resolveTriggerPolicy(url, rules, settings.defaultTriggerMode);
-      if (!manual && (policy === 'BLOCK' || policy === 'MANUAL_WAIT')) return;
+      if (trigger === 'site-rule' && policy === appliedPolicy) return;
+      appliedPolicy = policy;
+      if (policy === 'BLOCK') {
+        resetPageSession();
+        return;
+      }
+
+      const manual = trigger === 'manual';
+      const state = controller?.getSnapshot().status;
+      if (manual && state === 'PAUSED') controller?.resume();
+      if (state === 'ACTIVE' || state === 'PAUSED') return;
+      cancelDetection();
+      if (!manual && policy === 'MANUAL_WAIT') return;
       const mode = manual ? 'MANUAL' : policy === 'FORCE_ALLOW' ? 'WHITELIST' : 'AUTO';
       const result = startIfArticle(mode);
       if (
@@ -133,11 +163,12 @@ export function registerContentTracking(
         return;
 
       const deadline = performance.now() + DETECTION_WINDOW_MS;
+      const attempt = generation;
       probe = new MutationObserver(() => {
         if (probeTimer !== undefined) return;
         probeTimer = window.setTimeout(() => {
           probeTimer = undefined;
-          if (!current() || performance.now() >= deadline) return;
+          if (!current() || attempt !== generation || performance.now() >= deadline) return;
           try {
             startIfArticle(mode);
           } catch {
@@ -162,11 +193,12 @@ export function registerContentTracking(
 
   function scheduleDetection(): void {
     probeTimer = window.setTimeout(() => {
-      void detect(false);
+      probeTimer = undefined;
+      void requestDetection('scheduled');
     }, INITIAL_DETECTION_MS);
   }
 
-  function closePage(): void {
+  function resetPageSession(): void {
     cancelDetection();
     if (controller) {
       controller.stop();
@@ -175,6 +207,12 @@ export function registerContentTracking(
     }
     controls.resetAssist();
     isArticle = false;
+  }
+
+  function closePage(): void {
+    pageRevision += 1;
+    appliedPolicy = undefined;
+    resetPageSession();
   }
 
   function status(): ActiveTabStatus {
@@ -186,13 +224,11 @@ export function registerContentTracking(
   }
 
   async function toggle(action: unknown): Promise<MessageResult<ActiveTabStatus>> {
-    if (action === 'START') {
-      const state = controller?.getSnapshot().status;
-      if (state === 'PAUSED') controller?.resume();
-      else if (state !== 'ACTIVE') await detect(true);
-    } else if (action === 'PAUSE') controller?.pause();
+    if (action === 'START') await requestDetection('manual');
+    else if (action === 'PAUSE') controller?.pause();
     else if (action === 'RESUME') controller?.resume();
     else if (action === 'STOP') {
+      pageRevision += 1;
       cancelDetection();
       controller?.stop();
     } else {
@@ -210,6 +246,12 @@ export function registerContentTracking(
       return false;
     if (message.type === 'GET_ACTIVE_TAB_STATUS' && Object.keys(message.payload).length === 0) {
       respond({ ok: true, data: status() });
+    } else if (message.type === 'SITE_RULE_UPDATED' && Object.keys(message.payload).length === 0) {
+      void requestDetection('site-rule').then(
+        () => respond({ ok: true, data: status() }),
+        () => respond({ ok: false, error: '站点规则应用失败' }),
+      );
+      return true;
     } else if (message.type === 'UPDATE_INPAGE_ASSIST') {
       respond(
         isAssistPatch(message.payload)
@@ -243,18 +285,30 @@ export function registerContentTracking(
   );
   const navigation = (window as Window & { navigation?: EventTarget }).navigation;
   if (navigation) ctx.addEventListener(navigation, 'currententrychange', refreshLocation, options);
-  ctx.addEventListener(window, 'pagehide', closePage, options);
+  ctx.addEventListener(
+    window,
+    'pagehide',
+    () => {
+      pageHidden = true;
+      closePage();
+    },
+    options,
+  );
   ctx.addEventListener(
     window,
     'pageshow',
     (event) => {
-      if (event.persisted) scheduleDetection();
+      if (event.persisted) {
+        pageHidden = false;
+        scheduleDetection();
+      }
     },
     options,
   );
   chrome.runtime.onMessage.addListener(onMessage);
   ctx.onInvalidated(() => {
     unsubscribeSettings();
+    unsubscribeSiteRules();
     closePage();
     chrome.runtime.onMessage.removeListener(onMessage);
   });

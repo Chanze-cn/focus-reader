@@ -2,6 +2,8 @@ import { db } from '@/storage/db';
 import type { DailyStat, ReadingSession, TodaySummary } from '@/types/storage';
 import { toDateKey } from '@/utils/date';
 
+type CurrentDailyStat = DailyStat & Pick<TodaySummary, 'avgEffectiveWpm'>;
+
 function median(values: number[]): number | null {
   values.sort((a, b) => a - b);
   const middle = Math.floor(values.length / 2);
@@ -10,11 +12,9 @@ function median(values: number[]): number | null {
   return values.length % 2 === 0 ? ((values[middle - 1] ?? upper) + upper) / 2 : upper;
 }
 
-async function summarizeDay(
-  dateKey: string,
-): Promise<{ dailyStat: DailyStat; avgEffectiveWpm: number | null }> {
+async function summarizeDay(dateKey: string): Promise<CurrentDailyStat> {
   const sessions = await db.sessions.where('dateKey').equals(dateKey).toArray();
-  const dailyStat: DailyStat = {
+  const dailyStat: CurrentDailyStat = {
     dateKey,
     sessionCount: 0,
     completedCount: 0,
@@ -24,6 +24,7 @@ async function summarizeDay(
     avgFocusRate: 0,
     medianFocusedWpm: null,
     medianEffectiveWpm: null,
+    avgEffectiveWpm: null,
     totalRegressions: 0,
     regressionsPer1kWords: 0,
     pacerSessionCount: 0,
@@ -54,10 +55,10 @@ async function summarizeDay(
   dailyStat.medianEffectiveWpm = median(effectiveSpeeds);
 
   const speedTotal = effectiveSpeeds.reduce((sum, speed) => sum + speed, 0);
-  const avgEffectiveWpm = effectiveSpeeds.length
+  dailyStat.avgEffectiveWpm = effectiveSpeeds.length
     ? Math.round(speedTotal / effectiveSpeeds.length)
     : null;
-  return { dailyStat, avgEffectiveWpm };
+  return dailyStat;
 }
 
 export function isFlickerSession(
@@ -68,7 +69,7 @@ export function isFlickerSession(
 
 export async function recomputeDailyStat(dateKey: string): Promise<DailyStat> {
   return db.transaction('rw', db.sessions, db.dailyStats, async () => {
-    const { dailyStat } = await summarizeDay(dateKey);
+    const dailyStat = await summarizeDay(dateKey);
     if (dailyStat.sessionCount) {
       await db.dailyStats.put(dailyStat);
     } else {
@@ -87,7 +88,16 @@ export function listDailyStats(startDateKey: string, endDateKey: string): Promis
 }
 
 export async function getTodaySummary(dateKey: string = toDateKey()): Promise<TodaySummary> {
-  const { dailyStat, avgEffectiveWpm } = await summarizeDay(dateKey);
-  const { totalFocusedMs, totalReadWords, avgFocusRate } = dailyStat;
-  return { dateKey, totalFocusedMs, totalReadWords, avgFocusRate, avgEffectiveWpm };
+  return db.transaction('r', db.dailyStats, db.sessions, async () => {
+    const stored = await getDailyStat(dateKey);
+    const current = stored?.avgEffectiveWpm !== undefined ? stored : await summarizeDay(dateKey);
+    const { totalFocusedMs, totalReadWords, avgFocusRate } = stored ?? current;
+    return {
+      dateKey,
+      totalFocusedMs,
+      totalReadWords,
+      avgFocusRate,
+      avgEffectiveWpm: current.avgEffectiveWpm ?? null,
+    };
+  });
 }

@@ -3,7 +3,7 @@ req_id: REQ-005
 title: 实现插件 Popup 快捷控制台、手动会话开关与当前站点黑白名单一键配置
 milestone: M2
 priority: P0
-status: READY
+status: DONE
 zone: ZONE-UI-POPUP
 depends_on: [REQ-003]
 context_docs:
@@ -67,8 +67,9 @@ updated_at: 2026-12-09
 | 新增 | `src/ui/popup/TodaySummaryCard.tsx` | 今日专注目标完成度、字数与 WPM 简报卡片 |
 | 新增 | `src/hooks/use-popup-controller.ts` | 查询当前活动 Tab 状态、每秒轮询/订阅实时快照与今日统计的 Hook |
 | 修改 | `entrypoints/popup/App.tsx` | 组装 360px 三段式清爽 Popup 视图 |
-| 修改 | `entrypoints/content.tsx` & `src/messaging/handlers.ts` | 完善对 `GET_ACTIVE_TAB_STATUS`、`MANUAL_TOGGLE_TRACKING`、`SITE_RULE_UPDATED` 的即时响应 |
-| 新增测试 | `tests/ui/popup/PopupApp.test.tsx` | 测试活跃文章页、非文章页手动开启、系统 `chrome://` 页三种状态渲染及站点规则切换 |
+| 修改 | `src/messaging/content-handlers.ts` | 复用快照和手动追踪接口，接入 `SITE_RULE_UPDATED` 与规则变更监听 |
+| 修改 | `src/storage/settings-store.ts`、`src/storage/repositories/stats-repo.ts` | 串行保存单站点策略并预聚合平均有效 WPM |
+| 扩展测试 | `tests/ui/popup/App.test.tsx` | 验证文章页、非文章页、系统页与历史旧 Tab，覆盖站点规则和简报 |
 
 ---
 
@@ -79,15 +80,15 @@ updated_at: 2026-12-09
 ---
 
 ## 5. 验收标准清单（Acceptance Criteria）
-- [ ] **AC-1（三态页面兼容）**：在活跃文章页、普通非文章页、`chrome://` 系统页以及未刷新的历史旧 Tab 打开 Popup，均有清爽得体的 UI 状态与操作引导，零控制台报错。
-- [ ] **AC-2（手动开关与黑白名单即时生效）**：点击「在此页手动开启」立即在页面唤起追踪；切换域名策略为「在此站禁用」立即停止当前页追踪并存入 `fr_site_rules`。
-- [ ] **AC-3（今日简报准确）**：今日专注分钟数、目标进度条、阅读总字数与平均 WPM 与 `dailyStats` 表数据完全一致。
-- [ ] **AC-4（单测与门禁）**：Popup 核心组件单测通过，`pnpm typecheck && pnpm lint && pnpm test && pnpm build` 全部 0 错误通过。
+- [x] **AC-1（三态页面兼容）**：在活跃文章页、普通非文章页、`chrome://` 系统页以及未刷新的历史旧 Tab 打开 Popup，均有清爽得体的 UI 状态与操作引导，零控制台报错。
+- [x] **AC-2（手动开关与黑白名单即时生效）**：点击「在此页手动开启」立即在页面唤起追踪；切换域名策略为「在此站禁用」立即停止当前页追踪并存入 `fr_site_rules`。
+- [x] **AC-3（今日简报准确）**：今日专注分钟数、目标进度条、阅读总字数与平均 WPM 与 `dailyStats` 表数据完全一致。
+- [x] **AC-4（单测与门禁）**：Popup 核心组件单测通过，`pnpm typecheck && pnpm lint && pnpm test && pnpm build` 全部 0 错误通过。
 
 ---
 
 ## 6. Agent 交付收口检查单（Delivery & Writeback Checklist）
-- [ ] 已确认视觉尺寸（`360px` 宽）、色彩 Token 与 `tabular-nums` 严格遵守 `STD-04`。
-- [ ] 已在 `docs/knowledge/dev-logs/REQ-005-dev-log.md` 写入本次开发交接日志。
-- [ ] 已将本文档顶部 `status` 及 `docs/requirements/REQ-INDEX.md` 中对应状态更新为 `DONE`。
-- [ ] 已按 `docs/standards/01-git-workflow.md` 从 `main` 基线切分支完成规范提交（携带 `[REQ-005]`），并通过 `--no-ff` 合并回 `main`、删除临时特性分支，确认最终停留在干净的 `main` 分支。
+- [x] 已确认视觉尺寸（`360px` 宽）、色彩 Token 与 `tabular-nums` 严格遵守 `STD-04`。
+- [x] 已在 `docs/knowledge/dev-logs/REQ-005-dev-log.md` 写入本次开发交接日志。
+- [x] 已将本文档顶部 `status` 及 `docs/requirements/REQ-INDEX.md` 中对应状态更新为 `DONE`。
+- [x] 已按 `docs/standards/01-git-workflow.md` 从 `main` 基线切分支完成规范提交（携带 `[REQ-005]`），并通过 `--no-ff` 合并回 `main`、删除临时特性分支，确认最终停留在干净的 `main` 分支。
