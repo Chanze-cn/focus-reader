@@ -13,14 +13,14 @@ max_lines_budget: 200
 
 ---
 
-## 1. 工程命令与 Git 基线合流速查 `<!-- @ai-card: commands -->`
+## 1. 工程命令与 Worktree 并行铁律速查 `<!-- @ai-card: commands -->`
 - **技术栈**：`WXT (MV3)` + `React 19` + `TypeScript 5 (Strict)` + `Tailwind CSS` + `Dexie.js (IndexedDB)` + `Vitest` + `pnpm`
 - **四道交付必过门禁**：`pnpm typecheck && pnpm lint && pnpm test && pnpm build`（产出 `.output/chrome-mv3`）
 - **本地加载与分发**：`pnpm install` 后可用 `pnpm dev` 热更新或加载 `.output/chrome-mv3`。`pnpm zip` 生成 Chrome 压缩包。
-- **Git 唯一基线与自动合 `main` 铁律（严禁在旧 `feat/*` 分支上套娃拉新分支！）**：
-  1. **开工必从 `main` 切出**：`git checkout main && git checkout -b feat/REQ-xxx-<slug> main`
-  2. **特性提交**：`git commit -m "<type>(<scope>): <subject> [REQ-xxx]"`（`<scope>`：`scaffold | detector | tracker | hud | assist | pacer | popup | dashboard | storage | messaging | ui | docs`）
-  3. **收工自动合回 `main`、删临时分支并推送 GitHub**（单 Agent 必做）：`git checkout main && git merge --no-ff feat/REQ-xxx-<slug> -m "merge(main): integrate feat/REQ-xxx-<slug> [REQ-xxx]" && git branch -d feat/REQ-xxx-<slug> && git push origin main`（任务结束时 `HEAD` 必须在干净的 `main`！）
+- **Worktree-Only 并行隔离与合流铁律（严禁在主仓库目录 `<MAIN_REPO>` 执行 `git checkout/switch` 切分支！）**：
+  1. **防撞车认领**：先跑 `git worktree list` 与 `git branch --list "feat/REQ-*"`，自动认领时**必须跳过已有活跃分支/worktree 或 `zone` 写锁冲突的需求**。
+  2. **创建隔离 Worktree（唯一从 `main` 切出）**：若当前在主目录 `<MAIN_REPO>`，执行 `git worktree add -b feat/REQ-xxx-<slug> .worktrees/REQ-xxx-<slug> main && cd .worktrees/REQ-xxx-<slug> && pnpm install --frozen-lockfile --prefer-offline`（若宿主工具已置于外部隔离 worktree，直接 `git checkout -B feat/REQ-xxx-<slug> main`）。
+  3. **安全变基合入 `main`、推送与清理**：在隔离 worktree 内 `git commit -m "<type>(<scope>): <subject> [REQ-xxx]"` -> `git rebase main && pnpm typecheck && pnpm test` -> `git -C "<MAIN_REPO>" merge --no-ff feat/REQ-xxx-<slug> -m "merge(main): integrate feat/REQ-xxx-<slug> [REQ-xxx]" && git -C "<MAIN_REPO>" push origin main` -> 卸载临时 worktree（或外部 worktree 执行 `git checkout --detach`）并 `git -C "<MAIN_REPO>" branch -d feat/REQ-xxx-<slug>`。
 - **提示词模板入口**：任何任务不知道用什么提示词模板时，直查 [`docs/prompts/INDEX.md`](../prompts/INDEX.md)。
 
 ---

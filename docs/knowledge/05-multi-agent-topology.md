@@ -77,7 +77,13 @@ flowchart TD
     W4C --> W5
 ```
 
-- **并行隔离操作准则**：在 **Wave 4** 启动多个 Builder 子 Agent 时，必须为每个子 Agent 分配独立工作树/分支（如 Antigravity `Workspace: "share"` / `"branch"` 或 `git worktree`），且每个 Builder 仅写入自己的独占 `ZONE` 与自己的 `docs/knowledge/dev-logs/REQ-00X-dev-log.md`，**不触碰 `REQ-INDEX.md`**，待三路合并后再由主控或 `Librarian` 一次性将 `REQ-INDEX.md` 更新为 `DONE`，实现 **0 Git Merge Conflict**！
+- **两种并行开发模式的 Worktree 物理隔离操作准则**：
+  1. **多独立会话并发模式（用户同时开启多个聊天窗口各跑一个任务）**：
+     - 主仓库根目录 `<MAIN_REPO>` **永远保持在 `main` 分支，禁止任何会话在主目录 `git checkout` 切分支**。
+     - 每个会话启动时必须检查 `git worktree list` 与 `git branch --list "feat/REQ-*"`，自动避开已有活跃 worktree 的需求及存在相同 `ZONE-*` 写锁重叠的需求。
+     - 每个会话在独立的 `.worktrees/REQ-00X-<slug>`（或宿主 IDE 自带隔离 worktree）内独立编码、构建与测试；合入前先在自身 worktree 内执行 `git rebase main` 消解 `REQ-INDEX.md` 等相邻行差异并复跑测试，再向 `<MAIN_REPO>` 执行 `--no-ff` 合并、推送 `origin main` 并卸载临时 worktree。
+  2. **主控 + 多子 Agent 编排模式（单个 Orchestrator 调度多个 Builder 子 Agent）**：
+     - 主控为每个 Builder 分配独立的 `.worktrees/REQ-00X-<slug>`（均从 `main` 切出）；每个 Builder 仅写入自己的独占 `ZONE` 与 `docs/knowledge/dev-logs/REQ-00X-dev-log.md`（不改 `REQ-INDEX.md`），提交后由 Verifier 验收，最后由主控统一依次合入 `<MAIN_REPO>` 的 `main`、更新 `REQ-INDEX.md`、推送远端并清理全部临时 worktrees。
 
 ---
 

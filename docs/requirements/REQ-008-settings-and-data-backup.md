@@ -106,4 +106,4 @@ export async function exportDailyStatsCsv(): Promise<string>;
 - [ ] 已核对 `FocusReaderBackupPayloadV1` 与 `docs/knowledge/04-data-model-and-storage.md` 完全一致。
 - [ ] 已在 `docs/knowledge/dev-logs/REQ-008-dev-log.md` 写入本次开发交接日志。
 - [ ] 已将本文档顶部 `status` 及 `docs/requirements/REQ-INDEX.md` 中对应状态更新为 `DONE`。
-- [ ] 已按 `docs/standards/01-git-workflow.md` 从 `main` 基线切分支完成规范提交（携带 `[REQ-008]`），并通过 `--no-ff` 合并回 `main`、删除临时特性分支，确认最终停留在干净的 `main` 分支。
+- [ ] 已按 `docs/standards/01-git-workflow.md` 使用独立 `git worktree`（未在主仓库根目录切换分支）完成规范提交（携带 `[REQ-008]`），变基追平最新 `main` 后通过 `--no-ff` 合并进主仓库 `main`、推送 `origin main` 并清理临时 worktree 与分支。

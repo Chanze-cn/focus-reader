@@ -2,6 +2,9 @@
 node_modules/
 .pnpm-store/
 
+# Parallel Git Worktrees (Isolated Agent Workspaces)
+.worktrees/
+
 # WXT & Extension Build Outputs
 .output/
 .wxt/
