@@ -3,7 +3,7 @@ doc_id: KB-04
 title: 本地数据模型与持久化存储规范
 status: ACTIVE
 last_updated: 2026-12-09
-related_reqs: [REQ-001, REQ-003, REQ-005, REQ-007, REQ-008]
+related_reqs: [REQ-001, REQ-002, REQ-003, REQ-005, REQ-007, REQ-008]
 ---
 
 # 04. 本地数据模型与持久化存储规范（Data Model & Storage Schema）
@@ -204,6 +204,17 @@ export interface SiteRule {
   note?: string;
 }
 ```
+
+`src/core/site-rules/rule-matcher.ts#resolveTriggerPolicy` 根据当前 HTTP(S) URL 计算策略：
+
+| 规则形式 | 匹配行为 |
+| :--- | :--- |
+| `example.com` | 匹配该域名和以 `.example.com` 结尾的子域名。 |
+| `example.com/docs` | 匹配 `/docs` 及 `/docs/` 下的路径。路径区分大小写，查询串和锚点不参与比较。 |
+| `*.readthedocs.io`、`github.com/*/blob/*` | `*` 匹配任意长度文本，整个主机名与路径分别比较。前导 `*.` 规则仅匹配子域名。 |
+| `https://docs.example:8443/guide` | 显式指定的协议和端口均须匹配。 |
+
+同时命中时取去除首尾空白后最长的 `pattern`。等长时 `BLOCK` 优先，相同策略保留首个命中。未命中时 `MANUAL_ONLY` 返回 `MANUAL_WAIT`，`AUTO` 返回 `AUTO`。
 
 ---
 

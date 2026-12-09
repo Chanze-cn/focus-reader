@@ -46,7 +46,7 @@ flowchart LR
 
 | 中文术语 | 标准英文标识 | 精确定义与计算口径 |
 | :--- | :--- | :--- |
-| **标准字数单元** | `WordUnit` (`wordCount`) | 中英混合文本统一计量单位：**1 个汉字（或日韩字符）= 1 WordUnit**；**1 个英文/拉丁空格分词单词 = 1 WordUnit**。同时保留 `cjkCharCount` 与 `latinWordCount` 明细。 |
+| **标准字数单元** | `WordUnit` (`wordCount`) | 普通段落中每个中日韩字符和每个拉丁或数字词元均计 1。代码块按 KB-03 折算。保留未折算的 `cjkCharCount` 与 `latinWordCount`。 |
 | **个人基线阅读速度** | `baselineWpm` | 用户当前的平均专注阅读速度（单位：`WordUnits / 分钟`）。初始默认值 `220`，按最近 10 篇有效会话的专注 WPM 中位数平滑更新（也可手动设定）。 |
 | **预估阅读时长** | `estimatedDurationMs` | 基于文章总字数与个人基线速度预估的专注读完耗时：`(totalWords / baselineWpm) * 60000`（毫秒）。 |
 | **会话自然总跨度** | `elapsedMs` | 从会话创建（打开文章开始阅读）到会话结束的自然钟表总跨度（包含切去其他标签页的时间）。 |

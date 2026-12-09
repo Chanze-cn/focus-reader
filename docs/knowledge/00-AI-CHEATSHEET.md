@@ -40,7 +40,8 @@ max_lines_budget: 200
 | 指标 / 状态 | 标准字段名 | 精确公式与默认阈值常量（单一事实源：`KB-03`） |
 | :--- | :--- | :--- |
 | **混合计字单元** | `totalWords` (`WordUnit`) | `1 CJK字符 = 1` + `1 拉丁/数字词 = 1`；`<pre>` 代码块权重 `0.35`（单块折算上限 `120`） |
-| **自动激活门槛** | `isArticle` | `totalWords >= 300` && `linkDensity < 0.45` && `paragraphCount >= 3`（手动开启门槛 `>= 30`） |
+| **自动激活门槛** | `isArticle` | HTTP(S) 且未命中内置 URL 排除，`totalWords >= minArticleWords`（默认 300）&& `linkDensity < 0.45` && 有效文本块 `>= 3`。手动或白名单用 `forceManual: true`，HTTP(S) 折算字数 `>= 30`。 |
+| **站点规则冲突** | `resolveTriggerPolicy` | 最长命中 pattern 优先，等长时 `BLOCK` 优先。无命中时由设置返回 `AUTO` 或 `MANUAL_WAIT`。 |
 | **预估阅读耗时** | `estimatedDurationMs` | `(totalWords / baselineWpm) * 60000`（初始默认 `baselineWpm = 220`） |
 | **段落已读判定** | `readWords` / `progressRatio` | 段落处于 `10%~80%` 活跃视口且在 `FOCUSED\|SKIMMING` 累计停留 `>= 0.25 * expectedReadMs` |
 | **1. 失焦分心态** | `DISTRACTED` | `!isTabVisible` \|\| (`!isWindowFocused` >= `3000ms`) \|\| `idleMs > clamp(viewportExpectedMs*1.8, 30s, 75s)` |
@@ -85,8 +86,9 @@ max_lines_budget: 200
 | 业务概念 / 改动目标 | 唯一源码归属路径 | 对应测试路径 | 必读详版文档 |
 | :--- | :--- | :--- | :--- |
 | 全局类型契约（冻结共享区） | `src/types/{domain,storage,messaging}.ts` | `pnpm typecheck` | `KB-01`, `KB-02`, `KB-04` |
-| 站点黑白名单匹配 | `src/core/site-rules/rule-matcher.ts` | `tests/core/site-rules/rule-matcher.test.ts` | `KB-04`, `REQ-002` |
-| 文章检测 & 中英混合计字 | `src/core/detector/{article-detector,content-extractor,word-counter}.ts` | `tests/core/detector/*.test.ts` | `KB-03` §1-2, `REQ-002` |
+| 站点黑白名单匹配 | `src/core/site-rules/rule-matcher.ts#resolveTriggerPolicy` | `tests/core/site-rules/rule-matcher.test.ts` | `KB-04` §2.2, `REQ-002` |
+| 文章检测与正文 DOM 映射 | `src/core/detector/article-detector.ts#detectAndExtractArticle`、`src/core/detector/content-extractor.ts#extractArticleContent` | `tests/core/detector/article-detector.test.ts` | `KB-03` §1, `REQ-002` |
+| 中英混合计字与预估耗时 | `src/core/detector/word-counter.ts` | `tests/core/detector/word-counter.test.ts` | `KB-03` §2, `REQ-002` |
 | 信号采集 & 注意力四态机 & 诊断 | `src/core/tracker/{signal-collector,attention-machine,diagnostics,wpm-calculator,session-controller}.ts` | `tests/core/tracker/*.test.ts` | `KB-03` §3-6, `REQ-003` |
 | Pacer 渐进配速调度算法 | `src/core/pacer/pacer-engine.ts` | `tests/core/pacer/pacer-engine.test.ts` | `KB-03` §6.3, `REQ-006` |
 | 看板趋势与耐力分桶统计纯函数 | `src/core/analytics/reading-insights.ts` | `tests/core/analytics/*.test.ts` | `REQ-007` |

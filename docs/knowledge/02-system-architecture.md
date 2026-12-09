@@ -62,11 +62,13 @@ flowchart TB
 
 `REQ-001` 在 `entrypoints/content.tsx` 通过 `createShadowRootUi` 挂载空容器 `fr-reading-ui`，由 WXT 在上下文失效时卸载。`shadow-ui.css` 经 `cssInjectionMode: 'ui'` 进入 Shadow DOM，容器默认空置隐藏。
 
+`REQ-002` 提供 `resolveTriggerPolicy` 与 `detectAndExtractArticle`。两者由 `REQ-003` 接入下述页面生命周期，使用 `isArticle` 判定是否启动会话。
+
 现代知识网站（如掘金、知乎、Medium、Notion、GitHub Docs、语雀）大量采用单页应用（SPA，`pushState` / `replaceState`）切页。Content Script 必须支持无刷新切页生命周期管理：
 
 1. **初始触发时机**：`runAt: 'document_idle'`。先通过 `rule-matcher.ts` 检查当前 URL 是否命中黑名单：
-   - 若命中 **`BLOCK`（黑名单）**：立即休眠，不挂载观察器与 UI（但保留监听来自 Popup 的“手动强制开启本页”消息）。
-   - 若命中 **`FORCE_ALLOW`（白名单）** 或 **`AUTO`（智能默认）**：延迟 `600ms`（等待动态框架水合渲染正文），运行 `article-detector.ts`。
+   - 策略为 **`BLOCK`** 或 **`MANUAL_WAIT`** 时等待 Popup 的手动开启消息。
+   - 策略为 **`FORCE_ALLOW`** 或 **`AUTO`** 时，延迟 `600ms` 等待正文渲染后运行检测器。白名单或显式手动开启时传入 `forceManual: true`。
    - 若初始正文未加载完，启动一个最长 `8 秒` 的轻量 `MutationObserver` 二次检测兜底，超时仍非文章页则自动断开观察器进入静默待命。
 2. **SPA URL 变更监听**：监听 WXT 的 `wxt:locationchange` 事件（或拦截 URL pathname + search 显著变更，忽略页内 `#hash` 锚点跳转）：
    - 当检测到真实页面切换时，携带 `finalHeartbeat` 发送旧会话的 `SESSION_END`，销毁旧段落 `IntersectionObserver`，重置状态机，并对新页面重新执行文章检测流程。

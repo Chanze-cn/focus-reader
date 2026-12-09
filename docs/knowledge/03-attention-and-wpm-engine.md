@@ -15,25 +15,23 @@ related_reqs: [REQ-002, REQ-003, REQ-004, REQ-006, REQ-007]
 ## 1. 智能文章页面识别与正文提取（Article Detection & Extraction）
 
 ### 1.1 页面快速排除规则（Fast Reject）
-满足以下任一条件时，自动检测模式（`AUTO`）立即判定为 **非文章页（`NOT_ARTICLE`）**（除非用户点击“手动开启本页阅读”或域名命中 `FORCE_ALLOW`）：
-1. 非 `http:` / `https:` 协议页。
-2. URL 路径明显属于搜索引擎结果页、登录页、邮箱/视频流主页（如 `/search`, `/login`, `/signin`, `youtube.com/watch`, `bilibili.com/video`, `mail.google.com` 等内置排除集）。
-3. 页面主体包含全屏 `<canvas>` / WebGL 应用（如在线白板、Figma、在线表格）且无结构化文章容器。
+入口为 `src/core/detector/article-detector.ts#detectAndExtractArticle(doc, url, options)`。
+
+1. 无效 URL 及非 HTTP(S) 协议返回 `UNSUPPORTED_PROTOCOL`。
+2. 自动模式在 DOM 扫描前排除搜索、登录、邮箱和视频 URL，返回 `EXCLUDED_URL`。内置规则覆盖顶层 `/search`、`/login`、`/signin`，以及 `baidu.com/s`、`mail.google.com`、`youtube.com/watch` 等视频路由和 `bilibili.com/video`。
+3. 清洗后没有正文容器时返回 `NO_CONTAINER`。自动模式下，全屏或铺满视口的 `<canvas>` 页面也须有至少 3 个有效文本块。
+4. 显式手动开启或 `FORCE_ALLOW` 调用时传入 `forceManual: true`。HTTP(S) 页面有至少 30 个折算字即可通过，跳过内置 URL 排除、自动字数、密度与段落数门槛。
 
 ### 1.2 正文容器定位与评分启发式算法
-1. **候选主容器优先级**：
-   - 优先查找语义化节点：`article`, `[role="article"]`, `main article`, `.post-content`, `.article-content`, `.markdown-body`, `main`。
-   - 若无明确语义容器，使用类 Readability 段落聚类评分法：对包含 `<p>`、`<li>`、`<blockquote>` 的祖先块级容器按「纯文本长度 × (1 - 链接文本占比 LinkDensity)」打分，排除 `nav`, `header`, `footer`, `aside`, `[role="navigation"]`, `.sidebar`, `.comments` 评论区节点。
-2. **激活为可阅读文章页的判定阈值**：
-   - 选出的最佳正文容器满足：
-     - 有效正文总字数 `totalWords >= 300`（`DEFAULT_MIN_ARTICLE_WORDS = 300`）；
-     - 容器内链接文字密度 `linkDensity < 0.45`（排除导航聚合目录页）；
-     - 有效文本块（段落/列表项）数量 `paragraphCount >= 3`。
+1. `src/core/detector/content-extractor.ts#extractArticleContent` 按顺序比较含可读文本块的正文语义容器（`article`、`[role="article"]`、`.post-content`、`.article-content`、`.markdown-body`）、主区域（`main`、`[role="main"]`）、以及一般块级祖先容器。
+2. 清洗时跳过导航、表单、侧栏、评论等干扰子树及通过 `hidden`、`aria-hidden`、`display: none`、`visibility: hidden/collapse` 或 `content-visibility: hidden` 隐藏的元素。选取同优先级下得分最高的候选，得分为 `纯文本长度 × (1 - linkDensity)`。密度以清洗后的整个容器计算，分子为链接文字的字符串长度，分母为容器文本的字符串长度，两者均去除空白。
+3. 自动模式要求 `totalWords >= minArticleWords`（默认 300）、`linkDensity < 0.45`、且至少有 3 个折算字数大于 0 的文本块。密度不达标返回 `HIGH_LINK_DENSITY`，字数或文本块数不达标返回 `INSUFFICIENT_WORDS`。
 
 ### 1.3 段落分块映射（Paragraph Block Indexing）
 共享 `ParagraphMeta` 接口位于 `src/types/domain.ts`。
 
-将正文容器内所有可读叶子块元素（`p, li, blockquote, h1, h2, h3, h4, pre`）按文档流顺序提取为有序数组 `ParagraphMeta[]`（在内存中通过 `WeakMap<Element, ParagraphMeta>` 或轻量索引维护，不破坏页面布局）：
+按文档流提取可读叶子块（`p, li, blockquote, h1, h2, h3, h4, pre`，以及承载正文文本的 `div`、`section`）。一个 `pre` 对应一个块。嵌套列表和引用保留内层可读块，避免重复计字。所有结果引用宿主原有 DOM。摘要合并空白后保留前 48 个 Unicode 码点，超出时加 `…`。
+
 ```typescript
 export interface ParagraphMeta {
   index: number;           // 从 0 递增的段落序号
@@ -56,10 +54,12 @@ export interface ParagraphMeta {
    - `<pre>` 独立代码块内的字符不适合按自然语言逐字精读计速，统一按实际词元数的 **`0.35` 权重系数**（`CODE_BLOCK_WORD_WEIGHT = 0.35`，且单块上限折算 `120 WordUnits`）计入阅读字数，防止大段配置代码导致 WPM 虚高或虚低。
 2. **自然语言双轨分词规则**：
    - **CJK 字符计数（`cjkCharCount`）**：使用 Unicode 属性正则 `/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/gu` 统计所有中日韩文字符（自动忽略中文标点符号）。每个 CJK 字符记为 `1 WordUnit`。
-   - **拉丁/数字单词计数（`latinWordCount`）**：将文本中的 CJK 字符替换为空格后，使用 `/[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*/gu` 匹配所有连续英文单词、技术标识符（如 `IndexedDB`, `use-active-session`, `v1.0`）与数字串。每个匹配项记为 `1 WordUnit`。
-   - **总标准字数**：`totalWords = Math.round((cjkCharCount + latinWordCount) * blockWeight)`。
+   - **拉丁/数字单词计数（`latinWordCount`）**：将文本中的 CJK 字符替换为空格后，使用 `/[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*/gu` 匹配连续单词、技术标识符和数字串。`IndexedDB` 与 `use-active-session` 各计 1 词，`v1.0` 按句点分成 2 词。
+   - **总标准字数**：`countMixedWords` 同时返回原始总数与折算总数。普通段落的折算总数等于原始总数，`pre` 取 `min(round(rawTotalWords * 0.35), 120)`。文章的 `totalWords` 为所选段落折算字数之和。
 3. **预估阅读时长计算**：
    $$\text{estimatedDurationMs} = \frac{\text{totalWords}}{\text{baselineWpm}} \times 60000$$
+
+   `estimateReadingDurationMs` 在字数或基线为非正数或非有限数时返回 0。段落级 `expectedReadMs` 最低为 2500ms。
 
 ---
 

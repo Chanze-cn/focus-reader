@@ -14,6 +14,8 @@ export default defineConfig({
       include: ['src/core/**/*.ts', 'src/storage/**/*.ts'],
       thresholds: {
         'src/core/**': { lines: 85, branches: 85 },
+        'src/core/detector/**': { lines: 90, branches: 90 },
+        'src/core/site-rules/**': { lines: 90, branches: 90 },
         'src/storage/**': { lines: 80 },
       },
     },
