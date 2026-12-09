@@ -1,12 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sendToBackground } from '@/messaging/bus';
 import { registerBackgroundHandlers } from '@/messaging/handlers';
+import { registerTrackingLifecycle, trackTabMessage } from '@/messaging/tracking-lifecycle';
 import { clearReadingHistory } from '@/storage/backup-service';
 import { db } from '@/storage/db';
 import {
   getSession,
   listAttentionSlices,
   listDiagnosticEvents,
+  reconcileStaleActiveSessions,
 } from '@/storage/repositories/session-repo';
 import { getDailyStat } from '@/storage/repositories/stats-repo';
 import { getSettings } from '@/storage/settings-store';
@@ -68,6 +70,126 @@ async function pulse(payload: SessionHeartbeatPayload) {
 }
 
 describe('background reading sessions', () => {
+  it('settles the persisted tab session on close and ignores a competing final message', async () => {
+    const tab = await chrome.tabs.create({ url: start.url });
+    const values = new Map<string, string>();
+    const onRemoved = vi.fn<(listener: (tabId: number) => void) => void>();
+    const onStartup = vi.fn<(listener: () => void) => void>();
+    const onInstalled = vi.fn<(listener: () => void) => void>();
+    vi.stubGlobal('chrome', {
+      ...chrome,
+      runtime: {
+        ...chrome.runtime,
+        onStartup: { addListener: onStartup },
+        onInstalled: { addListener: onInstalled },
+      },
+      tabs: { ...chrome.tabs, onRemoved: { addListener: onRemoved } },
+      storage: {
+        ...chrome.storage,
+        session: {
+          get: async (key: string) => ({ [key]: values.get(key) }),
+          set: async (patch: Record<string, string>) => {
+            for (const [key, value] of Object.entries(patch)) values.set(key, value);
+          },
+          remove: async (key: string) => {
+            values.delete(key);
+          },
+        },
+      },
+    });
+    registerTrackingLifecycle();
+    expect(onStartup).toHaveBeenCalledOnce();
+    expect(onInstalled).toHaveBeenCalledOnce();
+    const sender = { id: chrome.runtime.id, tab };
+    const persist = trackTabMessage('SESSION_HEARTBEAT', { ...heartbeat }, sender);
+    // Queue the browser event while the heartbeat transaction is still pending.
+    onRemoved.mock.calls[0]![0](tab.id!);
+    expect((await persist).ok).toBe(true);
+    expect(
+      await trackTabMessage('SESSION_END', { sessionId: start.sessionId }, sender),
+    ).toMatchObject({ ok: true });
+    expect(await getSession(start.sessionId)).toMatchObject({
+      status: 'COMPLETED',
+      endedAt: start.startedAt! + heartbeat.counters.elapsedMs,
+      focusedWpm: 200,
+    });
+    expect(await getDailyStat(day)).toMatchObject({ sessionCount: 1, medianFocusedWpm: 200 });
+    expect((await getSettings()).baselineWpm).toBe(214);
+    expect(values.size).toBe(0);
+
+    const flicker = { ...start, sessionId: 'closed-flicker' };
+    expect((await trackTabMessage('SESSION_START', { ...flicker }, sender)).ok).toBe(true);
+    onRemoved.mock.calls[0]![0](tab.id!);
+    await sendToBackground({ type: 'RECONCILE_STALE_SESSIONS', payload: {} });
+    expect(await getSession(flicker.sessionId)).toBeUndefined();
+  });
+
+  it('settles stale active and paused sessions on dashboard entry while protecting open tabs', async () => {
+    const expired = Date.now() - 30 * 60_000;
+    const stale = { ...start, startedAt: expired - heartbeat.counters.elapsedMs };
+    const live = { ...stale, sessionId: 'open-tab' };
+    const fresh = { ...start, sessionId: 'recent-heartbeat', startedAt: Date.now() - 12_000 };
+    const flicker = { ...stale, sessionId: 'stale-flicker' };
+    const tab = await chrome.tabs.create({ url: live.url });
+
+    const payloadFor = (metadata: SessionStartPayload) => ({
+      ...heartbeat,
+      sessionId: metadata.sessionId,
+      sessionStart: metadata,
+      status: 'PAUSED' as const,
+    });
+    expect((await pulse(payloadFor(stale))).ok).toBe(true);
+    expect((await pulse(payloadFor(fresh))).ok).toBe(true);
+    expect((await sendToBackground({ type: 'SESSION_START', payload: flicker })).ok).toBe(true);
+    expect((await trackTabMessage('SESSION_HEARTBEAT', payloadFor(live), { tab })).ok).toBe(true);
+
+    const request = { type: 'RECONCILE_STALE_SESSIONS', payload: {} } as const;
+    expect(await sendToBackground(request)).toMatchObject({ ok: true });
+    expect(await sendToBackground(request)).toMatchObject({ ok: true });
+    expect(await getSession(stale.sessionId)).toMatchObject({
+      status: 'COMPLETED',
+      endedAt: expired,
+    });
+    expect(await getSession(live.sessionId)).toMatchObject({ status: 'PAUSED' });
+    expect(await getSession(fresh.sessionId)).toMatchObject({ status: 'PAUSED' });
+    expect(await getSession(flicker.sessionId)).toBeUndefined();
+    expect((await getSettings()).baselineWpm).toBe(214);
+    expect(await getDailyStat(toDateKey(stale.startedAt))).toMatchObject({ medianFocusedWpm: 200 });
+
+    expect(await reconcileStaleActiveSessions(expired + 30 * 60_000)).toEqual({
+      completedIds: [live.sessionId],
+      deletedIds: [],
+      affectedDateKeys: [toDateKey(live.startedAt)],
+    });
+  });
+
+  it('keeps pure skimming out of the stored focused WPM and baseline', async () => {
+    const skim = {
+      ...heartbeat,
+      counters: {
+        ...heartbeat.counters,
+        elapsedMs: 25_000,
+        tabVisibleMs: 25_000,
+        focusedMs: 0,
+        skimmingMs: 25_000,
+        readWords: 200,
+        focusedReadWords: 0,
+      },
+      newSlices: [
+        { startOffsetMs: 0, endOffsetMs: 25_000, state: 'SKIMMING' as const, wordsReadDelta: 200 },
+      ],
+    };
+    expect((await pulse(skim)).ok).toBe(true);
+    await sendToBackground({ type: 'SESSION_END', payload: { sessionId: start.sessionId } });
+    expect(await getSession(start.sessionId)).toMatchObject({
+      status: 'COMPLETED',
+      rawWpm: 480,
+      focusedWpm: null,
+      effectiveWpm: null,
+    });
+    expect((await getSettings()).baselineWpm).toBe(220);
+  });
+
   it('should keep late starts and recovery heartbeats out of cleared history', async () => {
     const old = { ...start, startedAt: Date.now() - 60_000 };
     const pulseBeforeClear = { ...heartbeat, sessionStart: old };

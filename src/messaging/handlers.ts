@@ -1,5 +1,5 @@
 import { getTodaySummary } from '@/storage/repositories/stats-repo';
-import { updateHudSettings } from '@/storage/settings-store';
+import { isRulerHeightPx, updateHudSettings } from '@/storage/settings-store';
 import type {
   BgMessageType,
   BgResponse,
@@ -10,7 +10,7 @@ import { HUD_POSITIONS } from '@/types/storage';
 import { isRecord } from '@/utils/is-record';
 import { createLogger } from '@/utils/logger';
 import { sendToTab } from './bus';
-import { handleTrackingMessage } from './tracking-handlers';
+import { reconcileClosedTabSessions, trackTabMessage } from './tracking-lifecycle';
 
 type BackgroundResponse = MessageResult<BgResponse<BgMessageType>>;
 
@@ -78,6 +78,10 @@ async function handleMessage(
         }
         break;
       }
+      case 'RECONCILE_STALE_SESSIONS':
+        if (Object.keys(payload).length !== 0) break;
+        await reconcileClosedTabSessions();
+        return { ok: true, data: null };
       case 'GET_TODAY_SUMMARY':
         if (Object.keys(payload).length === 0) return { ok: true, data: await getTodaySummary() };
         break;
@@ -90,21 +94,27 @@ async function handleMessage(
       }
       case 'UPDATE_HUD_SETTINGS': {
         const position = HUD_POSITIONS.find((option) => option === payload.position);
-        const { showTopProgressBar } = payload;
+        const { showTopProgressBar, rulerHeightPx } = payload;
         if (payload.position !== undefined && !position) break;
         if (showTopProgressBar !== undefined && typeof showTopProgressBar !== 'boolean') break;
-        if (position === undefined && showTopProgressBar === undefined) break;
+        if (rulerHeightPx !== undefined && !isRulerHeightPx(rulerHeightPx)) break;
+        if (
+          position === undefined &&
+          showTopProgressBar === undefined &&
+          rulerHeightPx === undefined
+        )
+          break;
         if (!sender.url || !URL.canParse(sender.url)) break;
         const site = new URL(sender.url);
         if (site.protocol !== 'http:' && site.protocol !== 'https:') break;
-        await updateHudSettings(site.hostname, { position, showTopProgressBar });
+        await updateHudSettings(site.hostname, { position, showTopProgressBar, rulerHeightPx });
         return { ok: true, data: null };
       }
       case 'SESSION_START':
       case 'SESSION_HEARTBEAT':
       case 'SESSION_SUBMIT_RATING':
       case 'SESSION_END':
-        return await handleTrackingMessage(type, payload, sender);
+        return await trackTabMessage(type, payload, sender);
       default:
         return { ok: false, error: '不支持的后台消息' };
     }

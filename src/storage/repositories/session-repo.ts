@@ -1,5 +1,14 @@
+import Dexie from 'dexie';
 import { isInDateRange, type DateRange } from '@/core/analytics/reading-insights';
+import {
+  BASELINE_SAMPLE_LIMIT,
+  calculateBaselineWpm,
+  calculateEffectiveWpm,
+  calculateReadingWpm,
+  isBaselineSample,
+} from '@/core/tracker/wpm-calculator';
 import { db } from '@/storage/db';
+import { adaptBaselineWpm, getHistoryResetAt } from '@/storage/settings-store';
 import type {
   AttentionSlice,
   AttentionSliceInput,
@@ -7,6 +16,7 @@ import type {
   DiagnosticEventInput,
   ReadingSession,
 } from '@/types/storage';
+import { createLogger } from '@/utils/logger';
 import { normalizeArticleUrl } from '@/utils/url';
 import { isFlickerSession, recomputeDailyStat } from './stats-repo';
 
@@ -125,12 +135,90 @@ export async function deleteSession(id: string): Promise<boolean> {
     const session = await db.sessions.get(id);
     if (!session) return false;
 
-    await db.attentionSlices.where('sessionId').equals(id).delete();
-    await db.diagnosticEvents.where('sessionId').equals(id).delete();
-    await db.sessions.delete(id);
+    await removeSessionData(id);
     await recomputeDailyStat(session.dateKey);
     return true;
   });
+}
+
+async function removeSessionData(id: string): Promise<void> {
+  await db.attentionSlices.where('sessionId').equals(id).delete();
+  await db.diagnosticEvents.where('sessionId').equals(id).delete();
+  await db.sessions.delete(id);
+}
+
+export async function updateAdaptiveBaseline(resetAt: number): Promise<void> {
+  try {
+    const recent = await listRecentSessions(BASELINE_SAMPLE_LIMIT, isBaselineSample);
+    await adaptBaselineWpm((oldWpm) => calculateBaselineWpm(oldWpm, recent), resetAt);
+  } catch {
+    createLogger('Tracking').warn('Could not update the adaptive reading baseline');
+  }
+}
+
+// The caller owns the session write transaction and recomputes affected daily rows.
+export async function settleOpenSession(session: ReadingSession): Promise<ReadingSession | null> {
+  if (isFlickerSession(session)) {
+    await removeSessionData(session.id);
+    return null;
+  }
+
+  const { rawWpm, focusedWpm } = calculateReadingWpm(session);
+  const patch = {
+    status: 'COMPLETED' as const,
+    endedAt: session.endedAt ?? session.startedAt + session.elapsedMs,
+    rawWpm,
+    focusedWpm,
+    effectiveWpm: calculateEffectiveWpm(focusedWpm, session.comprehensionScore),
+  };
+  await updateSession(session.id, patch);
+  return { ...session, ...patch };
+}
+
+export const STALE_SESSION_THRESHOLD_MS = 30 * 60_000;
+
+export interface StaleReconcileResult {
+  completedIds: string[];
+  deletedIds: string[];
+  affectedDateKeys: string[];
+}
+
+export async function reconcileStaleActiveSessions(
+  nowMs = Date.now(),
+  staleThresholdMs = STALE_SESSION_THRESHOLD_MS,
+  activeSessionIds: ReadonlySet<string> = new Set(),
+): Promise<StaleReconcileResult> {
+  const { result, hasBaselineSample, resetAt } = await withSessionWrite(async () => {
+    const resetAt = await Dexie.waitFor(getHistoryResetAt());
+    const stale = await db.sessions
+      .where('status')
+      .anyOf('ACTIVE', 'PAUSED')
+      .filter(
+        (session) =>
+          !activeSessionIds.has(session.id) &&
+          nowMs - (session.endedAt ?? session.startedAt) >= staleThresholdMs,
+      )
+      .toArray();
+    const completedIds: string[] = [];
+    const deletedIds: string[] = [];
+    const dates = new Set<string>();
+    let hasBaselineSample = false;
+    for (const session of stale) {
+      const completed = await settleOpenSession(session);
+      if (completed) {
+        completedIds.push(session.id);
+        hasBaselineSample ||= isBaselineSample(completed);
+      } else {
+        deletedIds.push(session.id);
+      }
+      dates.add(session.dateKey);
+    }
+    const affectedDateKeys = [...dates];
+    await Promise.all(affectedDateKeys.map(recomputeDailyStat));
+    return { result: { completedIds, deletedIds, affectedDateKeys }, hasBaselineSample, resetAt };
+  });
+  if (hasBaselineSample) await updateAdaptiveBaseline(resetAt);
+  return result;
 }
 
 export function listAttentionSlices(sessionId: string): Promise<AttentionSlice[]> {

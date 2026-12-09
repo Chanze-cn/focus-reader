@@ -92,6 +92,7 @@ export class SessionController {
   private pacerRunningMs = 0;
   private pacerTargetWpm: number | null = null;
   private displayBaselineWpm: number;
+  private popupInspectionUntil = -Infinity;
 
   constructor(private readonly options: SessionControllerOptions) {
     const { document, article, sessionId, url, triggerMode, baselineWpm, transport } = options;
@@ -258,6 +259,10 @@ export class SessionController {
     void this.options.transport.end({ sessionId, finalHeartbeat }).catch(() => undefined);
   }
 
+  touchPopupInspection(graceMs = 3_000): void {
+    this.popupInspectionUntil = this.now() + graceMs;
+  }
+
   private now(): number {
     return Math.max(this.lastTickAt, this.clock());
   }
@@ -273,6 +278,7 @@ export class SessionController {
       this.options.document,
       this.options.article.paragraphs,
       this.clock,
+      this.options.article.rootElement,
     );
     const schedule = this.options.setInterval ?? this.view.setInterval.bind(this.view);
     this.timer = schedule(() => {
@@ -308,6 +314,7 @@ export class SessionController {
     if (visible) {
       this.finishAwayEvent();
     } else {
+      this.popupInspectionUntil = -Infinity;
       this.setPacerPlayback(null);
       this.awayEvent = {
         type: 'TAB_SWITCH',
@@ -357,6 +364,8 @@ export class SessionController {
           {
             ...sample,
             isTabVisible: this.visible,
+            isWindowFocused:
+              sample.isWindowFocused || (this.visible && at < this.popupInspectionUntil),
             currentViewportExpectedReadMs: this.progress.expectedUnreadMs(sample.visibleParagraphs),
             currentAnchorParagraphDwellMs: this.anchorDwellMs,
           },

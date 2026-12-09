@@ -22,14 +22,27 @@ describe('reading speed', () => {
     expect(calculateReadingWpm(counters)).toEqual({ rawWpm: 240, focusedWpm: 200 });
   });
 
-  it('should use a 10s floor for focused WPM and clamp extreme measurements', () => {
+  it('requires 15 focused seconds and 40 focused words before clamping focused WPM', () => {
     expect(
-      calculateReadingWpm({ ...counters, focusedMs: 5_000, skimmingMs: 15_000 }).focusedWpm,
-    ).toBe(300);
+      calculateReadingWpm({ ...counters, focusedMs: 14_999, skimmingMs: 5_001 }).focusedWpm,
+    ).toBeNull();
+    expect(calculateReadingWpm({ ...counters, focusedReadWords: 39 }).focusedWpm).toBeNull();
+    expect(calculateReadingWpm({ ...counters, focusedReadWords: 40 }).focusedWpm).toBe(160);
+    expect(
+      calculateReadingWpm({
+        ...counters,
+        focusedMs: 0,
+        skimmingMs: 25_000,
+        readWords: 200,
+        focusedReadWords: 0,
+      }),
+    ).toEqual({ rawWpm: 480, focusedWpm: null });
     expect(
       calculateReadingWpm({ ...counters, readWords: 1_200, focusedReadWords: 1_200 }).focusedWpm,
     ).toBe(1_200);
-    expect(calculateReadingWpm({ ...counters, focusedReadWords: 0 }).focusedWpm).toBe(40);
+    expect(
+      calculateReadingWpm({ ...counters, focusedMs: 90_000, focusedReadWords: 40 }).focusedWpm,
+    ).toBe(40);
   });
 
   it.each<[ComprehensionScore | null, number]>([
@@ -58,6 +71,7 @@ describe('adaptive baseline', () => {
     focusedMs: 60_000,
     skimmingMs: 0,
     readWords: 200,
+    focusedReadWords: 200,
     focusedWpm: 200,
     startedAt: 1,
   };
@@ -73,6 +87,14 @@ describe('adaptive baseline', () => {
       { ...completed, startedAt: 49, status: 'ACTIVE' as const, focusedWpm: 900 },
       { ...completed, startedAt: 48, focusedWpm: null },
       { ...completed, startedAt: 47, readWords: 59, focusedWpm: 900 },
+      {
+        ...completed,
+        startedAt: 46,
+        skimmingMs: 25_000,
+        focusedMs: 0,
+        focusedReadWords: 0,
+        focusedWpm: 40,
+      },
     ];
     expect(
       calculateBaselineWpm(220, [

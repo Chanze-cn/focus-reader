@@ -97,6 +97,24 @@ function start(paragraphs: ParagraphMeta[]) {
 }
 
 describe('SessionController', () => {
+  it('honors Popup focus grace while still distracting immediately on a tab switch', async () => {
+    const { reading } = start([]);
+    window.dispatchEvent(new Event('blur'));
+    await vi.advanceTimersByTimeAsync(2_000);
+    reading.touchPopupInspection();
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(reading.getSnapshot().currentState).toBe('FOCUSED');
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(reading.getSnapshot().currentState).toBe('DISTRACTED');
+
+    reading.touchPopupInspection();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(reading.getSnapshot().currentState).toBe('FOCUSED');
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(reading.getSnapshot().currentState).toBe('DISTRACTED');
+  });
+
   it('should coalesce twelve 5s heartbeats into one 60s focused slice and update the daily row', async () => {
     const paragraph = readerParagraph(0, 320, 85_000);
     const { reading, transport } = start([paragraph]);

@@ -85,6 +85,25 @@ describe('detectAndExtractArticle', () => {
     expect(document.documentElement.outerHTML).toBe(before);
   });
 
+  it('keeps semantic roots and layout modifiers while excluding actual sidebars and comments', () => {
+    render(`
+      <div class="layout-with-navbar has-sidebar page-recommendations">
+        <main id="comments-layout" class="with-navbar">
+          ${paragraphs(3, 100)}
+          <div class="layout-wide sidebar">${paragraphs(3, 200)}</div>
+          <section id="comments">${paragraphs(3, 200)}</section>
+        </main>
+      </div>
+    `);
+    document.body.className = 'single-post has-sidebar';
+    expect(detect()).toMatchObject({
+      isArticle: true,
+      totalWords: 300,
+      rootElement: document.querySelector('main'),
+    });
+    document.body.className = '';
+  });
+
   it('should cluster direct-text divs without semantic markup and keep their document order', () => {
     render(`
       <div class="sidebar">${paragraphs(3, 200)}</div>

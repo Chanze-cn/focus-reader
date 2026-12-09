@@ -37,7 +37,7 @@ flowchart LR
 | **REQ-006** | M3 | P1 | `DONE` | `REQ-004` | [`REQ-006-reading-assist-and-pacer.md`](./REQ-006-reading-assist-and-pacer.md)<br>视觉减负辅助（Reading Ruler 高亮尺、防串行可逆排版净化）与循序渐进 Pacer 配速引导训练器 |
 | **REQ-007** | M4 | P0 | `DONE` | `REQ-003` | [`REQ-007-analytics-dashboard.md`](./REQ-007-analytics-dashboard.md)<br>内置全屏分析看板（总览指标、单篇专注时间轴色带、回读/卡顿热点诊断、WPM/EWPM 成长曲线） |
 | **REQ-008** | M5 | P1 | `DONE` | `REQ-005`, `REQ-007` | [`REQ-008-settings-and-data-backup.md`](./REQ-008-settings-and-data-backup.md)<br>个性化阅读基线与主题设置、站点黑白名单完整管理页、本地 JSON 备份导入导出与 CSV 导出 |
-| **REQ-009** | M6 | P0 | `READY` | `REQ-008` | [`REQ-009-core-engine-and-lifecycle-hardening.md`](./REQ-009-core-engine-and-lifecycle-hardening.md)<br>正文提取防误杀、进度分母修正、MV3 关页/僵尸会话收口、纯扫读防污染、10s 微活动窗与正文级滚动深度 |
+| **REQ-009** | M6 | P0 | `DONE` | `REQ-008` | [`REQ-009-core-engine-and-lifecycle-hardening.md`](./REQ-009-core-engine-and-lifecycle-hardening.md)<br>正文提取防误杀、进度分母修正、MV3 关页/僵尸会话收口、纯扫读防污染、10s 微活动窗与正文级滚动深度 |
 | **REQ-010** | M6 | P1 | `READY` | `REQ-009` | [`REQ-010-inpage-popup-dashboard-ux-polish.md`](./REQ-010-inpage-popup-dashboard-ux-polish.md)<br>Pacer/高亮尺快捷键防滚屏、Pacer 折叠态与回看恢复、高亮尺持久化、Popup 四态同步与看板周期 EWPM |
 | **REQ-011** | M6 | P1 | `READY` | `REQ-010` | [`REQ-011-ui-components-and-visual-polish.md`](./REQ-011-ui-components-and-visual-polish.md)<br>全端替换裸原生 select/checkbox/file/confirm、主题图标与色卡切换、Slider 滑块与高亮尺预览、日历联动与 v1.0.0 正式版收口 |
 

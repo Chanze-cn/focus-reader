@@ -2,19 +2,43 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sendToBackground, sendToTab } from '@/messaging/bus';
 import { registerBackgroundHandlers } from '@/messaging/handlers';
 import { db } from '@/storage/db';
+import { getSettings } from '@/storage/settings-store';
 import { toDateKey } from '@/utils/date';
 
 let unregister: () => void;
 
-beforeEach(() => {
+beforeEach(async () => {
+  await db.open();
   unregister = registerBackgroundHandlers();
 });
 afterEach(async () => {
   unregister();
+  vi.restoreAllMocks();
   await db.delete();
 });
 
 describe('message bus', () => {
+  it('persists finite in-range ruler heights rounded to pixels through the HUD route', async () => {
+    unregister();
+    const addListener = vi.spyOn(chrome.runtime.onMessage, 'addListener');
+    unregister = registerBackgroundHandlers();
+    const listener = addListener.mock.calls[0]![0];
+    const sendHeight = (rulerHeightPx: unknown) =>
+      new Promise((resolve) => {
+        listener(
+          { type: 'UPDATE_HUD_SETTINGS', payload: { rulerHeightPx } },
+          { id: chrome.runtime.id, url: 'https://reading.test/post' },
+          resolve,
+        );
+      });
+
+    await expect(sendHeight(42.6)).resolves.toEqual({ ok: true, data: null });
+    for (const invalid of [23.9, 96.1, NaN, Infinity, '50']) {
+      await expect(sendHeight(invalid)).resolves.toMatchObject({ ok: false });
+    }
+    expect((await getSettings()).rulerHeightPx).toBe(43);
+  });
+
   it('should return typed background replies for PING and an empty daily summary', async () => {
     await expect(sendToBackground({ type: 'PING', payload: {} })).resolves.toEqual({
       ok: true,

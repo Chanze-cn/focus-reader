@@ -3,7 +3,7 @@ doc_id: KB-04
 title: 本地数据模型与持久化存储规范
 status: ACTIVE
 last_updated: 2026-12-09
-related_reqs: [REQ-001, REQ-002, REQ-003, REQ-004, REQ-005, REQ-006, REQ-007, REQ-008]
+related_reqs: [REQ-001, REQ-002, REQ-003, REQ-004, REQ-005, REQ-006, REQ-007, REQ-008, REQ-009]
 ---
 
 # 04. 本地数据模型与持久化存储规范（Data Model & Storage Schema）
@@ -44,7 +44,7 @@ export interface ReadingSession {
   domain: string;                    // 站点域名（如 'juejin.cn', 'medium.com'）
   dateKey: string;                   // 本地自然日 'YYYY-MM-DD'（用于按日高速聚合）
   startedAt: number;                 // 会话开始 Unix 毫秒时间戳
-  endedAt: number | null;            // 会话结束时间戳（ACTIVE 时为最后一次心跳时间）
+  endedAt: number | null;            // 会话结束时间戳（ACTIVE / PAUSED 时为最后一次落库的会话时间）
   status: SessionStatus;
   triggerMode: TriggerMode;
 
@@ -68,9 +68,9 @@ export interface ReadingSession {
   readWords: number;                 // 已有效阅读覆盖字数
   focusedReadWords: number;          // 纯 FOCUSED 状态期间推进的字数
   progressRatio: number;             // 真实阅读覆盖率 (0~1)
-  maxScrollRatio: number;            // 滚动条到达的最深位置比例 (0~1)
+  maxScrollRatio: number;            // 可见期间到达的正文最深滚动比例 (0~1)
   rawWpm: number | null;             // 原始阅读速度（未达最低有效门槛时为 null）
-  focusedWpm: number | null;         // 专注阅读速度
+  focusedWpm: number | null;         // 专注阅读速度，样本不足时为 null
   comprehensionScore: 1 | 2 | 3 | 4 | 5 | null; // 读后理解度自评
   effectiveWpm: number | null;       // 折算理解度后的有效阅读速度 (EWPM)
 
@@ -174,13 +174,19 @@ export interface DailyStat {
 | `session-repo.getSessionDetail` | 一个只读事务取主记录、按偏移排序的切片及诊断事件。看板订阅 IndexedDB 变更以刷新已打开的复盘。 |
 | 补评和删除 | 补评由后台处理 `SESSION_SUBMIT_RATING`。已结束的历史会话可从看板确认删除，主记录、切片、诊断和对应日汇总在同一个写事务内同步更新。 |
 
+### 1.7 开放会话收口与标签页临时映射
+
+后台将 `tabId → sessionId` 保存在 `chrome.storage.session` 的 `fr_active_reading_tab:<tabId>` 键中。该映射可跨同一浏览器会话内的 Worker 重启读取。缺少 `storage.session` 时使用进程内映射。正常会话结束时仅移除与其 ID 相同的条目，关页结算后移除该标签的条目。
+
+`session-repo.ts#reconcileStaleActiveSessions(nowMs?, staleThresholdMs?, activeSessionIds?)` 筛选 `ACTIVE`、`PAUSED` 行，默认要求 `nowMs - (endedAt ?? startedAt) >= 30 * 60_000` 且 ID 不在活跃集合中。一个写事务内将合格行结算为 `COMPLETED` 且保留最后已知时间，删除同时满足 `elapsedMs < 5000` 与 `readWords < 20` 的短会话及其子记录，并按受影响的日期重算日汇总。结果包含 `completedIds`、`deletedIds`、`affectedDateKeys`。批次含合格基线样本时，提交后平滑更新基线一次。
+
 ## 2. `chrome.storage.local` 配置与站点规则模型
 
 用户偏好和规则分别保存在 `fr_user_settings` 与 `fr_site_rules`。`fr_history_reset_at` 记录最近一次清空历史或覆盖还原的 Unix 毫秒时间。
 
 `settings-store.ts` 将已保存的有效字段合并到默认配置，变更通知订阅者。插件同源视图与后台通过 Web Locks 串行更新配置和规则，普通网页预览可读取默认配置。
 
-HUD 停靠偏好以当前站点的 `hostname` 为键保存在 `fr_user_settings.hudSitePositions`，缺省时使用 `hudDefaultPosition`。后台在设置写锁内合并单站点记录，内容端订阅设置变更。
+HUD 停靠偏好以当前站点的 `hostname` 为键保存在 `fr_user_settings.hudSitePositions`，缺省时使用 `hudDefaultPosition`。后台在设置写锁内合并单站点记录、全局进度条开关和高亮尺高度。通过 `UPDATE_HUD_SETTINGS` 提交的 `rulerHeightPx` 必须为 24–96 的有限数值，校验后取整。内容端订阅设置变更。
 
 合格会话结束时，后台读取最近至多 10 个基线样本，在设置写锁内用 `adaptBaselineWpm` 平滑更新基线。用户关闭自适应时沿用其设置。基线更新携带采样所在的历史重置时间，避免先前排队的更新覆盖还原后的设置。
 

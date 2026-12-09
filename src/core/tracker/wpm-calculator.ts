@@ -11,9 +11,18 @@ const COMPREHENSION_FACTORS: Record<ComprehensionScore, number> = {
 };
 const MIN_ACTIVE_READING_MS = 20_000;
 const MIN_READ_WORDS = 60;
+const MIN_FOCUSED_MS = 15_000;
+const MIN_FOCUSED_READ_WORDS = 40;
 export const BASELINE_SAMPLE_LIMIT = 10;
 
-type ReadingCounters = Pick<ReadingSession, 'focusedMs' | 'skimmingMs' | 'readWords'>;
+type ReadingCounters = Pick<
+  ReadingSession,
+  'focusedMs' | 'skimmingMs' | 'readWords' | 'focusedReadWords'
+>;
+
+function hasFocusedSample({ focusedMs, focusedReadWords }: ReadingCounters): boolean {
+  return focusedMs >= MIN_FOCUSED_MS && focusedReadWords >= MIN_FOCUSED_READ_WORDS;
+}
 
 function hasValidSample(counters: ReadingCounters): boolean {
   return (
@@ -23,16 +32,19 @@ function hasValidSample(counters: ReadingCounters): boolean {
 }
 
 export function calculateReadingWpm(
-  counters: ReadingCounters & Pick<ReadingSession, 'focusedReadWords'>,
+  counters: ReadingCounters,
 ): Pick<ReadingSession, 'rawWpm' | 'focusedWpm'> {
   if (!hasValidSample(counters)) return { rawWpm: null, focusedWpm: null };
   const activeReadingMs = counters.focusedMs + counters.skimmingMs;
-  const focusedWpm = Math.round(
-    (counters.focusedReadWords * 60_000) / Math.max(counters.focusedMs, 10_000),
-  );
+  const focusedWpm = hasFocusedSample(counters)
+    ? Math.min(
+        1_200,
+        Math.max(40, Math.round((counters.focusedReadWords * 60_000) / counters.focusedMs)),
+      )
+    : null;
   return {
     rawWpm: Math.round((counters.readWords * 60_000) / activeReadingMs),
-    focusedWpm: Math.min(1_200, Math.max(40, focusedWpm)),
+    focusedWpm,
   };
 }
 
@@ -68,6 +80,7 @@ export function isBaselineSample(
     session.status === 'COMPLETED' &&
     session.focusedWpm !== null &&
     hasValidSample(session) &&
+    hasFocusedSample(session) &&
     (session.comprehensionScore === null || session.comprehensionScore >= 3)
   );
 }

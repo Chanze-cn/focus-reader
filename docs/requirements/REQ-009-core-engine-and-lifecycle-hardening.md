@@ -3,7 +3,7 @@ req_id: REQ-009
 title: "核心正文识别、注意力追踪引擎与 MV3 会话生命周期加固"
 milestone: M6
 priority: P0
-status: READY
+status: DONE
 zone: "ZONE-DETECTOR, ZONE-TRACKER, ZONE-STORAGE-BUS"
 depends_on: [REQ-008]
 context_docs:
@@ -133,15 +133,15 @@ export class SessionController {
 ## 7. 验收标准清单（Acceptance Criteria）
 > Agent 完成开发后必须逐项实测核验，通过后勾选 `[x]`：
 
-- [ ] **AC-1（正文提取防误杀）**：单测覆盖 `<body class="single-post has-sidebar">`、`<div class="layout-with-navbar"><main>...</main></div>` 等典型站点结构可正常识别正文，且真实 `<div class="sidebar">` / `<section id="comments">` 仍被准确剔除。
-- [ ] **AC-2（进度分母与 WPM 口径）**：单测验证已读段落不再稀释未读段落推进时长；纯扫读 25s / 200 字会话产出 `rawWpm` 但 `focusedWpm === null` 且不污染基线；10s 无操作后 `hasMicroActivity` 自动回落 `false`。
-- [ ] **AC-3（MV3 生命周期与正文滚动深度）**：单测模拟 `tabs.onRemoved`（未收到 `SESSION_END`）与 30 分钟僵尸会话均能幂等收口为 `COMPLETED` 并按资格更新基线与 `dailyStats`；长评论区页面读至正文末尾时 `maxScrollRatio` 达到 `1`。
-- [ ] **AC-4（契约扩展与工程门禁）**：`UPDATE_HUD_SETTINGS` 支持持久化 `rulerHeightPx`；`src/core/**` 覆盖率 >= 85%，`pnpm typecheck && pnpm lint && pnpm test && pnpm build` 全部 0 错误通过。
+- [x] **AC-1（正文提取防误杀）**：单测覆盖 `<body class="single-post has-sidebar">`、`<div class="layout-with-navbar"><main>...</main></div>` 等典型站点结构可正常识别正文，且真实 `<div class="sidebar">` / `<section id="comments">` 仍被准确剔除。
+- [x] **AC-2（进度分母与 WPM 口径）**：单测验证已读段落不再稀释未读段落推进时长；纯扫读 25s / 200 字会话产出 `rawWpm` 但 `focusedWpm === null` 且不污染基线；10s 无操作后 `hasMicroActivity` 自动回落 `false`。
+- [x] **AC-3（MV3 生命周期与正文滚动深度）**：单测模拟 `tabs.onRemoved`（未收到 `SESSION_END`）与 30 分钟僵尸会话均能幂等收口为 `COMPLETED` 并按资格更新基线与 `dailyStats`；长评论区页面读至正文末尾时 `maxScrollRatio` 达到 `1`。
+- [x] **AC-4（契约扩展与工程门禁）**：`UPDATE_HUD_SETTINGS` 支持持久化 `rulerHeightPx`；`src/core/**` 覆盖率 >= 85%，`pnpm typecheck && pnpm lint && pnpm test && pnpm build` 全部 0 错误通过。
 
 ---
 
 ## 8. Agent 交付收口检查单（Delivery & Writeback Checklist）
-- [ ] 已核对代码中的数据结构、阈值与 `docs/knowledge/`、`docs/standards/02-directory-structure.md` 及 `00-AI-CHEATSHEET.md` 完全一致。
-- [ ] 已在 `docs/knowledge/dev-logs/REQ-009-dev-log.md` 写入带标准 YAML `exported_entrypoints` 头部的交接日志。
-- [ ] 已将本文档顶部 `status` 及 `docs/requirements/REQ-INDEX.md` 中对应状态更新为 `DONE`。
+- [x] 已核对代码中的数据结构、阈值与 `docs/knowledge/`、`docs/standards/02-directory-structure.md` 及 `00-AI-CHEATSHEET.md` 完全一致。
+- [x] 已在 `docs/knowledge/dev-logs/REQ-009-dev-log.md` 写入带标准 YAML `exported_entrypoints` 头部的交接日志。
+- [x] 已将本文档顶部 `status` 及 `docs/requirements/REQ-INDEX.md` 中对应状态更新为 `DONE`。
 - [ ] 已按 `docs/standards/01-git-workflow.md` 使用独立 `git worktree`（未在主仓库根目录切换分支）完成规范提交（携带 `[REQ-009]`），变基追平最新 `main` 后通过 `--no-ff` 合并进主仓库 `main`、推送 `origin main` 并清理临时 worktree 与分支。

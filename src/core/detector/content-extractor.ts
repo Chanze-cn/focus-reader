@@ -10,6 +10,8 @@ const PARAGRAPH_SELECTOR = 'p, li, blockquote, h1, h2, h3, h4, pre';
 const ARTICLE_SELECTOR =
   'article, [role="article"], .post-content, .article-content, .markdown-body';
 const MAIN_SELECTOR = 'main, [role="main"]';
+const SEMANTIC_ROOT_SELECTOR = `body, article, [role="article"], ${MAIN_SELECTOR}`;
+const LAYOUT_MODIFIER = /^(?:has|with|no|layout|page)-/i;
 const FALLBACK_SELECTOR = 'body, div, section, td';
 const CONTAINER_SELECTOR = `${ARTICLE_SELECTOR}, ${MAIN_SELECTOR}, ${FALLBACK_SELECTOR}`;
 const TEXT_BREAK_SELECTOR = `br, ${PARAGRAPH_SELECTOR}, ${CONTAINER_SELECTOR}`;
@@ -45,7 +47,10 @@ function isIgnored(element: HTMLElement): boolean {
   if (element.matches(IGNORED_ELEMENTS)) return true;
   if (
     element.matches(NOISE_CONTAINER_SELECTOR) &&
-    NOISE_NAME.test(`${element.id} ${element.className}`)
+    !element.matches(SEMANTIC_ROOT_SELECTOR) &&
+    [element.id, ...element.classList].some(
+      (token) => !LAYOUT_MODIFIER.test(token) && NOISE_NAME.test(token),
+    )
   ) {
     return true;
   }

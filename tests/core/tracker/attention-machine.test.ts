@@ -148,7 +148,7 @@ describe('ReadingProgress', () => {
     expect(progress.advance(paragraphs, 'FOCUSED', 1_000)).toBe(0);
     expect(progress.advance(paragraphs, 'SKIMMING', 1_000)).toBe(30);
     expect(progress.expectedUnreadMs(paragraphs)).toBe(8_000);
-    expect(progress.advance(paragraphs, 'FOCUSED', 2_000)).toBe(10);
+    expect(progress.advance(paragraphs, 'FOCUSED', 500)).toBe(10);
     expect(progress.advance(paragraphs, 'FOCUSED', 2_000)).toBe(0);
   });
 });

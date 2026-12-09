@@ -121,6 +121,10 @@ export function updateSettings(patch: Partial<UserSettings>): Promise<UserSettin
   });
 }
 
+export function isRulerHeightPx(value: unknown): value is number {
+  return isSettingValue('rulerHeightPx', value);
+}
+
 export function updateHudSettings(hostname: string, patch: HudSettingsPatch): Promise<void> {
   return writeLocal(async (local) => {
     const settings = await getSettings();
@@ -128,6 +132,8 @@ export function updateHudSettings(hostname: string, patch: HudSettingsPatch): Pr
       settings.hudSitePositions = { ...settings.hudSitePositions, [hostname]: patch.position };
     }
     settings.showTopProgressBar = patch.showTopProgressBar ?? settings.showTopProgressBar;
+    if (isRulerHeightPx(patch.rulerHeightPx))
+      settings.rulerHeightPx = Math.round(patch.rulerHeightPx);
     await local.set({ [SETTINGS_KEY]: settings });
   });
 }
