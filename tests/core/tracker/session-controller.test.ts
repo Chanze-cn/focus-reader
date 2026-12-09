@@ -16,6 +16,7 @@ import type { ParagraphMeta } from '@/types/domain';
 import type {
   SessionEndPayload,
   SessionHeartbeatPayload,
+  SessionRatingPayload,
   SessionStartPayload,
 } from '@/types/messaging';
 import {
@@ -77,14 +78,8 @@ function start(paragraphs: ParagraphMeta[]) {
       writes.push(request);
       return request;
     }),
-    rate: vi.fn(
-      async (sessionId: string, comprehensionScore: 1 | 2 | 3 | 4 | 5) =>
-        (
-          await sendToBackground({
-            type: 'SESSION_SUBMIT_RATING',
-            payload: { sessionId, comprehensionScore },
-          })
-        ).ok,
+    rate: vi.fn((payload: SessionRatingPayload) =>
+      sendToBackground({ type: 'SESSION_SUBMIT_RATING', payload }),
     ),
   };
   const reading = new SessionController({
@@ -259,7 +254,7 @@ describe('SessionController', () => {
       regressionCount: 1,
       stallCount: 1,
     });
-    transport.rate.mockResolvedValueOnce(false);
+    transport.rate.mockResolvedValueOnce({ ok: false, error: 'Could not save the rating' });
     expect(await reading.submitRating(3)).toBe(false);
     expect(await reading.submitRating(4)).toBe(true);
     expect(reading.getSnapshot().comprehensionScore).toBe(4);
@@ -273,6 +268,33 @@ describe('SessionController', () => {
         paragraphPreview: earlier.previewText,
         durationMs: 5_000,
       },
+    ]);
+  });
+
+  it('should persist the current counters and use the acknowledged EWPM between heartbeats', async () => {
+    const paragraph = readerParagraph(0, 300, 82_000);
+    const { reading, transport } = start([paragraph]);
+    showParagraphs(paragraph);
+    await vi.advanceTimersByTimeAsync(20_000);
+    await flush();
+    expect(await getSession(SESSION_ID)).toMatchObject({ readWords: 0, effectiveWpm: null });
+
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(reading.getSnapshot()).toMatchObject({ progressRatio: 1, currentWpm: 857 });
+    expect(await reading.submitRating(4)).toBe(true);
+    expect(reading.effectiveWpmAtRating).toBe(814);
+    expect(transport.heartbeat).toHaveBeenCalledTimes(4);
+    expect(await getSession(SESSION_ID)).toMatchObject({
+      focusedMs: 21_000,
+      readWords: 300,
+      comprehensionScore: 4,
+      effectiveWpm: 814,
+    });
+    expect(await getDailyStat(toDateKey(TEST_DATE))).toMatchObject({ medianEffectiveWpm: 814 });
+    expect(await reading.submitRating(5)).toBe(true);
+    expect(reading.effectiveWpmAtRating).toBe(857);
+    expect(await listAttentionSlices(SESSION_ID)).toEqual([
+      expect.objectContaining({ startOffsetMs: 0, endOffsetMs: 21_000, wordsReadDelta: 300 }),
     ]);
   });
 });

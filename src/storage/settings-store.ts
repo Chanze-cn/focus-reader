@@ -1,4 +1,10 @@
-import { THEMES, type SiteRule, type UserSettings } from '@/types/storage';
+import {
+  HUD_POSITIONS,
+  THEMES,
+  type HudSettingsPatch,
+  type SiteRule,
+  type UserSettings,
+} from '@/types/storage';
 import { isRecord } from '@/utils/is-record';
 
 const SETTINGS_KEY = 'fr_user_settings';
@@ -14,6 +20,7 @@ export const DEFAULT_USER_SETTINGS: Readonly<UserSettings> = {
   defaultTriggerMode: 'AUTO',
   showTopProgressBar: true,
   hudDefaultPosition: 'bottom-right',
+  hudSitePositions: {},
   hudDefaultCollapsed: true,
   enablePostReadRatingPrompt: true,
   rulerDefaultEnabled: false,
@@ -30,7 +37,7 @@ const SETTING_CHOICES: Partial<Record<keyof UserSettings, readonly unknown[]>> =
   schemaVersion: [1],
   theme: THEMES,
   defaultTriggerMode: ['AUTO', 'MANUAL_ONLY'],
-  hudDefaultPosition: ['bottom-right', 'top-right', 'bottom-left'],
+  hudDefaultPosition: HUD_POSITIONS,
 };
 const SETTING_RANGES: Partial<Record<keyof UserSettings, readonly [number, number]>> = {
   baselineWpm: [1, Infinity],
@@ -62,6 +69,12 @@ async function writeLocal<T>(
 }
 
 function isSettingValue(key: keyof UserSettings, value: unknown): boolean {
+  if (key === 'hudSitePositions') {
+    return (
+      isRecord(value) &&
+      Object.values(value).every((position) => HUD_POSITIONS.some((entry) => entry === position))
+    );
+  }
   const choices = SETTING_CHOICES[key];
   if (choices) return choices.includes(value);
   if (typeof DEFAULT_USER_SETTINGS[key] === 'boolean') return typeof value === 'boolean';
@@ -95,6 +108,17 @@ export function updateSettings(patch: Partial<UserSettings>): Promise<UserSettin
     const settings = { ...(await getSettings()), ...readSettingsPatch(patch) };
     await local.set({ [SETTINGS_KEY]: settings });
     return settings;
+  });
+}
+
+export function updateHudSettings(hostname: string, patch: HudSettingsPatch): Promise<void> {
+  return writeLocal(async (local) => {
+    const settings = await getSettings();
+    if (patch.position !== undefined) {
+      settings.hudSitePositions = { ...settings.hudSitePositions, [hostname]: patch.position };
+    }
+    settings.showTopProgressBar = patch.showTopProgressBar ?? settings.showTopProgressBar;
+    await local.set({ [SETTINGS_KEY]: settings });
   });
 }
 

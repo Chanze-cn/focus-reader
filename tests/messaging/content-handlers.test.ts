@@ -3,6 +3,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ContentScriptContext } from 'wxt/utils/content-script-context';
 import { registerContentTracking } from '@/messaging/content-handlers';
+import { createInPageControls } from '@/messaging/inpage-controls';
+import { updateSettings } from '@/storage/settings-store';
 import { stubReaderViewport } from '../core/tracker/fixtures';
 
 let lifecycle: AbortController;
@@ -46,10 +48,12 @@ function context(): ContentScriptContext {
 
 describe('content tracking lifecycle', () => {
   it('should rotate the session on the committed SPA entry and keep it across hash changes', async () => {
-    const getController = registerContentTracking(context());
+    const onControllerChange = vi.fn();
+    const getController = registerContentTracking(context(), { onControllerChange });
     await vi.advanceTimersByTimeAsync(600);
     const first = getController();
     expect(first?.getSnapshot().status).toBe('ACTIVE');
+    expect(onControllerChange).toHaveBeenLastCalledWith(first);
 
     window.dispatchEvent(new Event('wxt:locationchange'));
     await vi.advanceTimersByTimeAsync(10);
@@ -61,14 +65,57 @@ describe('content tracking lifecycle', () => {
     history.pushState({}, '', '/articles/second?chapter=2');
     navigation.dispatchEvent(new Event('currententrychange'));
     expect(getController()).toBeNull();
+    expect(onControllerChange).toHaveBeenLastCalledWith(null);
     expect(first?.getSnapshot().status).toBe('COMPLETED');
     await vi.advanceTimersByTimeAsync(600);
     const second = getController();
     expect(second?.getSnapshot().status).toBe('ACTIVE');
+    expect(onControllerChange).toHaveBeenLastCalledWith(second);
     expect(second?.getSnapshot().sessionId).not.toBe(first?.getSnapshot().sessionId);
 
     window.dispatchEvent(new Event('pagehide'));
     expect(getController()).toBeNull();
     expect(second?.getSnapshot().status).toBe('COMPLETED');
+  });
+
+  it('should share page-local assist controls with extension messages and reset them on a new article', async () => {
+    const controls = createInPageControls();
+    registerContentTracking(context(), { controls });
+    await vi.advanceTimersByTimeAsync(600);
+    await expect(
+      chrome.runtime.sendMessage({
+        type: 'UPDATE_INPAGE_ASSIST',
+        payload: { rulerEnabled: true, hudCollapsed: false, pacerTargetWpm: 250 },
+      }),
+    ).resolves.toMatchObject({
+      ok: true,
+      data: { rulerEnabled: true, hudCollapsed: false, pacerTargetWpm: 250 },
+    });
+    await expect(
+      chrome.runtime.sendMessage({
+        type: 'UPDATE_INPAGE_ASSIST',
+        payload: { hudCollapsed: 'false' },
+      }),
+    ).resolves.toMatchObject({ ok: false });
+    await updateSettings({ theme: 'dark', cleanTypographyDefaultEnabled: true });
+    expect(controls.getSnapshot()).toMatchObject({
+      settings: { theme: 'dark' },
+      assist: { rulerEnabled: true, hudCollapsed: false, cleanTypographyEnabled: true },
+    });
+    await expect(
+      chrome.runtime.sendMessage({
+        type: 'GET_ACTIVE_TAB_STATUS',
+        payload: {},
+      }),
+    ).resolves.toMatchObject({ ok: true, data: { assist: controls.getSnapshot().assist } });
+
+    history.pushState({}, '', '/articles/second');
+    navigation.dispatchEvent(new Event('currententrychange'));
+    expect(controls.getSnapshot().assist).toMatchObject({
+      rulerEnabled: false,
+      cleanTypographyEnabled: true,
+      hudCollapsed: true,
+      pacerTargetWpm: null,
+    });
   });
 });

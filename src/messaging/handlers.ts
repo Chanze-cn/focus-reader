@@ -1,10 +1,12 @@
 import { getTodaySummary } from '@/storage/repositories/stats-repo';
+import { updateHudSettings } from '@/storage/settings-store';
 import type {
   BgMessageType,
   BgResponse,
   MessageResult,
   OpenDashboardPayload,
 } from '@/types/messaging';
+import { HUD_POSITIONS } from '@/types/storage';
 import { isRecord } from '@/utils/is-record';
 import { createLogger } from '@/utils/logger';
 import { sendToTab } from './bus';
@@ -83,6 +85,18 @@ async function handleMessage(
         return tab?.id === undefined
           ? { ok: false, error: '当前没有可查询的标签页' }
           : await sendToTab(tab.id, { type, payload: {} });
+      }
+      case 'UPDATE_HUD_SETTINGS': {
+        const position = HUD_POSITIONS.find((option) => option === payload.position);
+        const { showTopProgressBar } = payload;
+        if (payload.position !== undefined && !position) break;
+        if (showTopProgressBar !== undefined && typeof showTopProgressBar !== 'boolean') break;
+        if (position === undefined && showTopProgressBar === undefined) break;
+        if (!sender.url || !URL.canParse(sender.url)) break;
+        const site = new URL(sender.url);
+        if (site.protocol !== 'http:' && site.protocol !== 'https:') break;
+        await updateHudSettings(site.hostname, { position, showTopProgressBar });
+        return { ok: true, data: null };
       }
       case 'SESSION_START':
       case 'SESSION_HEARTBEAT':

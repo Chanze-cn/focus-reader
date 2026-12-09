@@ -7,8 +7,11 @@ import type {
   SessionStatus,
 } from '@/types/domain';
 import type {
+  BgResponse,
+  MessageResult,
   SessionEndPayload,
   SessionHeartbeatPayload,
+  SessionRatingPayload,
   SessionStartPayload,
 } from '@/types/messaging';
 import type { AttentionSliceInput, DiagnosticEventInput } from '@/types/storage';
@@ -29,7 +32,7 @@ interface SessionTransport {
   start(payload: SessionStartPayload): Promise<unknown>;
   heartbeat(payload: SessionHeartbeatPayload): Promise<boolean>;
   end(payload: SessionEndPayload): Promise<unknown>;
-  rate(sessionId: string, score: ComprehensionScore): Promise<boolean>;
+  rate(payload: SessionRatingPayload): Promise<MessageResult<BgResponse<'SESSION_SUBMIT_RATING'>>>;
 }
 
 interface SessionControllerOptions {
@@ -82,6 +85,7 @@ export class SessionController {
   private anchor: ParagraphMeta | null = null;
   private anchorDwellMs = 0;
   private comprehensionScore: ComprehensionScore | null = null;
+  private ratingEffectiveWpm: number | null = null;
 
   constructor(private readonly options: SessionControllerOptions) {
     const { document, article, sessionId, url, triggerMode, baselineWpm, transport } = options;
@@ -156,11 +160,29 @@ export class SessionController {
     };
   }
 
-  async submitRating(score: ComprehensionScore): Promise<boolean> {
-    if (!(await this.options.transport.rate(this.options.sessionId, score))) return false;
-    this.comprehensionScore = score;
-    this.publish();
-    return true;
+  get effectiveWpmAtRating(): number | null {
+    return this.ratingEffectiveWpm;
+  }
+
+  async submitRating(comprehensionScore: ComprehensionScore): Promise<boolean> {
+    const payload = this.captureHeartbeat();
+    const { sessionId, ...heartbeat } = payload;
+    const isLive = this.status !== 'COMPLETED';
+    try {
+      const result = await this.options.transport.rate({
+        sessionId,
+        comprehensionScore,
+        ...(isLive && { heartbeat }),
+      });
+      if (!result.ok) return false;
+      if (isLive) this.confirmHeartbeat(payload);
+      this.comprehensionScore = comprehensionScore;
+      this.ratingEffectiveWpm = result.data.effectiveWpm;
+      this.publish();
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   pause(): void {
@@ -371,14 +393,17 @@ export class SessionController {
     void this.options.transport
       .heartbeat(payload)
       .then((confirmed) => {
-        if (!confirmed) return;
-        const through = payload.newSlices.at(-1)?.endOffsetMs ?? 0;
-        this.pendingSlices = this.pendingSlices.filter((slice) => slice.endOffsetMs > through);
-        for (const event of payload.newDiagnostics) {
-          const key = diagnosticEventKey(event);
-          if (this.pendingDiagnostics.get(key) === event) this.pendingDiagnostics.delete(key);
-        }
+        if (confirmed) this.confirmHeartbeat(payload);
       })
       .catch(() => undefined);
+  }
+
+  private confirmHeartbeat(payload: SessionHeartbeatPayload): void {
+    const through = payload.newSlices.at(-1)?.endOffsetMs ?? 0;
+    this.pendingSlices = this.pendingSlices.filter((slice) => slice.endOffsetMs > through);
+    for (const event of payload.newDiagnostics) {
+      const key = diagnosticEventKey(event);
+      if (this.pendingDiagnostics.get(key) === event) this.pendingDiagnostics.delete(key);
+    }
   }
 }

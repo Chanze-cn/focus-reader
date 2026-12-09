@@ -2,6 +2,7 @@ import type { ComprehensionScore, InPageAssistState, LiveSessionSnapshot } from 
 import type {
   AttentionSliceInput,
   DiagnosticEventInput,
+  HudSettingsPatch,
   ReadingSession,
   TodaySummary,
   UserSettings,
@@ -60,6 +61,12 @@ export interface SessionEndPayload {
   finalHeartbeat?: Omit<SessionHeartbeatPayload, 'sessionId'>;
 }
 
+export interface SessionRatingPayload {
+  sessionId: string;
+  comprehensionScore: ComprehensionScore;
+  heartbeat?: Omit<SessionHeartbeatPayload, 'sessionId'>;
+}
+
 interface BgMessageMap {
   PING: { payload: EmptyPayload; response: { pong: true } };
   OPEN_DASHBOARD: { payload: OpenDashboardPayload; response: { tabId: number } };
@@ -70,7 +77,7 @@ interface BgMessageMap {
   };
   SESSION_HEARTBEAT: { payload: SessionHeartbeatPayload; response: null };
   SESSION_SUBMIT_RATING: {
-    payload: { sessionId: string; comprehensionScore: ComprehensionScore };
+    payload: SessionRatingPayload;
     response: { effectiveWpm: number | null };
   };
   SESSION_END: {
@@ -78,6 +85,7 @@ interface BgMessageMap {
     response: null;
   };
   GET_ACTIVE_TAB_STATUS: { payload: EmptyPayload; response: ActiveTabStatus };
+  UPDATE_HUD_SETTINGS: { payload: HudSettingsPatch; response: null };
 }
 
 export interface ActiveTabStatus {
@@ -86,6 +94,10 @@ export interface ActiveTabStatus {
   assist: InPageAssistState;
 }
 
+export type InPageAssistPatch = Partial<Omit<InPageAssistState, 'pacerTargetWpm'>> & {
+  pacerTargetWpm?: number;
+};
+
 interface TabMessageMap {
   GET_ACTIVE_TAB_STATUS: { payload: EmptyPayload; response: ActiveTabStatus };
   MANUAL_TOGGLE_TRACKING: {
@@ -93,7 +105,7 @@ interface TabMessageMap {
     response: ActiveTabStatus;
   };
   UPDATE_INPAGE_ASSIST: {
-    payload: Partial<Omit<InPageAssistState, 'pacerTargetWpm'>> & { pacerTargetWpm?: number };
+    payload: InPageAssistPatch;
     response: InPageAssistState;
   };
 }

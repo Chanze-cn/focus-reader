@@ -182,3 +182,8 @@ stateDiagram-v2
      $$\text{stepDurationMs} = \left(\frac{\text{segmentWords}}{\text{targetWpm}} \times 60000\right) + \text{punctuationPauseBonusMs}$$
    - 其中句号/问号/段落结尾附加 `250ms ~ 400ms` 自然呼吸停顿（`punctuationPauseBonusMs`），模拟人类自然语义停顿节奏，避免机械匀速造成视觉疲劳。
    - 当焦点即将移出当前屏幕底部 `75%` 视口线时，可选触发柔和自动平滑微滚（`window.scrollBy({ top, behavior: 'smooth' })`，默认可在设置中开关自动跟随滚动）。
+
+### 6.4 HUD 理解度自评触发与反馈
+
+- 在允许自动自评、会话活跃、当前处于非失焦状态且 HUD 可见时，`progressRatio >= 0.85` 或 `maxScrollRatio >= 1 && focusedMs >= 30_000` 会为未评分会话触发一次提示。跳过后仍可从详情抽屉手动评分或修改。
+- `SessionController.submitRating` 将当前计数和未确认增量附在评分消息中。HUD 在后台确认后用 `effectiveWpmAtRating` 显示当次落库数值。与当前个人基线的差异为 `round((effectiveWpm - baselineWpm) / baselineWpm * 100)`。反馈保留 2500ms，样本尚未达标时提示继续阅读。

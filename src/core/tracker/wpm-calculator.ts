@@ -45,6 +45,10 @@ export function calculateEffectiveWpm(
     : Math.round(focusedWpm * (score === null ? 1 : COMPREHENSION_FACTORS[score]));
 }
 
+export function calculateWpmChangePercent(wpm: number, baselineWpm: number): number {
+  return Math.round(((wpm - baselineWpm) / baselineWpm) * 100);
+}
+
 export function calculateRemainingEstimatedMs(
   totalWords: number,
   readWords: number,

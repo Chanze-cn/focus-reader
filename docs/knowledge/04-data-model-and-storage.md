@@ -3,7 +3,7 @@ doc_id: KB-04
 title: 本地数据模型与持久化存储规范
 status: ACTIVE
 last_updated: 2026-12-09
-related_reqs: [REQ-001, REQ-002, REQ-003, REQ-005, REQ-007, REQ-008]
+related_reqs: [REQ-001, REQ-002, REQ-003, REQ-004, REQ-005, REQ-007, REQ-008]
 ---
 
 # 04. 本地数据模型与持久化存储规范（Data Model & Storage Schema）
@@ -136,6 +136,8 @@ export interface DiagnosticEvent {
 
 会话缺失时，后台用心跳附带的启动元数据和累计计数补建有效会话。过早的短读心跳保留在发送端等待重试。结束时清除满足闪退条件的会话及其明细。
 
+活跃会话提交自评时可随 `SESSION_SUBMIT_RATING` 附带当前心跳。后台在一次写入事务中刷新会话计数和增量、保存 `comprehensionScore` 与 `effectiveWpm`、重算日汇总，并返回该次计算的 `effectiveWpm`。
+
 ```typescript
 export interface DailyStat {
   dateKey: string;                   // 主键 'YYYY-MM-DD'
@@ -163,11 +165,15 @@ export interface DailyStat {
 
 `settings-store.ts` 将已保存的有效字段合并到默认配置，变更通知订阅者。插件同源视图与后台通过 Web Locks 串行更新配置和规则，普通网页预览可读取默认配置。
 
+HUD 停靠偏好以当前站点的 `hostname` 为键保存在 `fr_user_settings.hudSitePositions`，缺省时使用 `hudDefaultPosition`。后台在设置写锁内合并单站点记录，内容端订阅设置变更。
+
 合格会话结束时，后台读取最近至多 10 个基线样本，在设置写锁内用 `adaptBaselineWpm` 平滑更新基线。用户关闭自适应时沿用其设置。
 
 ### 2.1 `UserSettings`（键名：`fr_user_settings`）
 
 ```typescript
+export type HudPosition = 'bottom-right' | 'top-right' | 'bottom-left';
+
 export interface UserSettings {
   schemaVersion: 1;
   theme: 'light' | 'warm-paper' | 'dark' | 'system'; // 默认 'light'
@@ -181,9 +187,10 @@ export interface UserSettings {
   // 页面 HUD 偏好
   defaultTriggerMode: 'AUTO' | 'MANUAL_ONLY'; // 默认 'AUTO'
   showTopProgressBar: boolean;       // 默认 true
-  hudDefaultPosition: 'bottom-right' | 'top-right' | 'bottom-left'; // 默认 'bottom-right'
+  hudDefaultPosition: HudPosition;   // 默认 'bottom-right'
+  hudSitePositions: Readonly<Partial<Record<string, HudPosition>>>; // 默认 {}
   hudDefaultCollapsed: boolean;      // 默认 true（极简胶囊单行态）
-  enablePostReadRatingPrompt: boolean; // 阅读进度 >= 85% 时温和弹出理解度自评，默认 true
+  enablePostReadRatingPrompt: boolean; // 启用读后理解度自动提示，默认 true
 
   // 阅读障碍视觉减负与 Pacer 默认偏好
   rulerDefaultEnabled: boolean;      // 默认 false（按需开启或记忆开关）

@@ -53,6 +53,7 @@ max_lines_budget: 200
 | **向上回读事件** | `REGRESSION` | 单次上滚 `>= 140px` 跨 `>= 1` 段且停留 `>= 1500ms`（排除 2s 内直滚页首 `< 100px`），冷却 `3000ms` |
 | **专注 / 原始字速** | `focusedWpm` / `rawWpm` | 门槛 `activeReadingMs >= 20000 && readWords >= 60`。专注字速以 `max(focusedMs, 10000)` 为分母折算每分钟并取整，限制在 40–1200。原始字速以 `readWords` 和 `activeReadingMs` 计算。 |
 | **有效阅读速度** | `effectiveWpm` (`ewpm`) | `round(focusedWpm * factor)`；理解度 1~5 星系数：`1->0.40, 2->0.60, 3->0.80, 4->0.95, 5->1.00` (`null->1.0`) |
+| **HUD 自动自评** | `enablePostReadRatingPrompt` | 活跃、未失焦、HUD 可见且未评分。`progressRatio >= 0.85` 或 `maxScrollRatio >= 1 && focusedMs >= 30000` 时每会话提示一次，成功反馈 `2500ms` 后收起。 |
 | **基线滑动更新** | `baselineWpm` | 近 10 篇有效会话（评过分则需 `>=3星`）`focusedWpm` 中位数：`round(0.7*old + 0.3*median)` |
 | **Pacer 训练配速** | `pacerTargetWpm` | 默认推荐 `round(baselineWpm * 1.08)`（`+8%`）；每步时长 `(segWords/targetWpm)*60000 + 句末停顿(250~400ms)` |
 
@@ -66,20 +67,21 @@ max_lines_budget: 200
   - `dailyStats`: `'dateKey'` *(主键 `'YYYY-MM-DD'`，核心流畅度指标：`regressionsPer1kWords` 每千字回读次数)*
 - **`chrome.storage.local` 键名（`src/storage/settings-store.ts`）**：
   - `fr_user_settings` (`UserSettings`，默认 `theme: 'light'`) | `fr_site_rules` (`SiteRule[]`, `policy`: `'FORCE_ALLOW' | 'BLOCK'`)
+  - `hudSitePositions` 按 `hostname` 保存角落偏好，缺省使用 `hudDefaultPosition`。`showTopProgressBar` 控制顶部进度条。
 
 ---
 
 ## 5. 跨端消息总线速查 `<!-- @ai-card: messaging -->`
 - **通用 Background 路由**。`PING` 校验连接，`OPEN_DASHBOARD` 复用看板标签，`GET_TODAY_SUMMARY` 汇总当日指标。
-- **CS -> Background**。`SESSION_START` 确定基线，`SESSION_HEARTBEAT` 每 5 秒或状态变化时保存累计计数及未确认增量，`SESSION_SUBMIT_RATING` 更新有效 WPM，`SESSION_END` 含最终增量并丢弃 `<5s && <20字` 的会话。
-- **Popup -> CS / Background**。`GET_ACTIVE_TAB_STATUS` 可由后台转发，`MANUAL_TOGGLE_TRACKING` 直接控制页面会话，`GET_TODAY_SUMMARY` 由后台处理。`UPDATE_INPAGE_ASSIST` 由后续辅助层接入。
+- **CS -> Background**。`SESSION_START` 确定基线，`SESSION_HEARTBEAT` 每 5 秒或状态变化时保存累计计数及未确认增量，`SESSION_SUBMIT_RATING` 可合并心跳并返回当次有效 WPM，`SESSION_END` 含最终增量并丢弃 `<5s && <20字` 的会话。`UPDATE_HUD_SETTINGS` 按发送方站点合并 HUD 显示偏好。
+- **Popup -> CS / Background**。`GET_ACTIVE_TAB_STATUS` 可由后台转发，`MANUAL_TOGGLE_TRACKING` 直接控制页面会话，`GET_TODAY_SUMMARY` 由后台处理。`UPDATE_INPAGE_ASSIST` 更新内容端共享开关与折叠状态。
 
 ---
 
 ## 6. 清爽 UI 设计 Token 速查 `<!-- @ai-card: ui-tokens -->`
 - **表面/文字 (Light | Warm-Paper | Dark)**：`--fr-bg-app` (`#F8FAFC` | `#F7F4EE` | `#0B1120`) · `--fr-bg-surface` (`#FFFFFF` | `#FCFBF8` | `#111827`) · `--fr-border-default` (`#E2E8F0` | `#E5E0D5` | `#1F2937`) · `--fr-text-primary` (`#0F172A` | `#1C1917` | `#F1F5F9`)
 - **四态语义色**：`FOCUSED` 薄荷青 `#0D9488 / #14B8A6` · `SKIMMING` 天蓝 `#0284C7 / #38BDF8` · `STALLED` 温和琥珀 `#D97706 / #F59E0B` · `DISTRACTED` 静谧灰 `#94A3B8`
-- **组件形态**：看板卡片 `rounded-xl` (`12px`) + `1px` 细边框**无阴影**；Popup 固定宽 `360px`；顶部进度条高 `3px`；胶囊 HUD 高 `32px` 毛玻璃 `rounded-full`。
+- **组件形态**：看板卡片 `rounded-xl` (`12px`) + `1px` 细边框**无阴影**；Popup 固定宽 `360px`；顶部进度条高 `3px`；胶囊 HUD 高 `32px`，极简圆环 `28px`，详情抽屉宽 `272px`。
 
 ---
 
@@ -100,7 +102,9 @@ max_lines_budget: 200
 | 跨端通信总线与 BG 路由 | `src/messaging/{bus,handlers}.ts`, `entrypoints/background.ts` | `tests/storage/messaging.test.ts` | `KB-02` §3 |
 | 心跳恢复、诊断更新与原子落库 | `src/messaging/tracking-handlers.ts`、`src/storage/repositories/session-repo.ts#withSessionWrite` | `tests/storage/tracking.test.ts`、`tests/core/tracker/session-controller.test.ts` | `KB-02` §3、`KB-04` §1 |
 | 基础组件 / 三套主题 | `src/ui/primitives/*`, `src/ui/styles/*`, `src/hooks/use-dashboard-theme.ts` | `pnpm build` 与 Chromium 扩展验收 | `STD-04`, `REQ-001` |
-| 页面 Shadow HUD & 理解度自评 | `src/ui/hud/*`, `entrypoints/content.tsx` | `tests/ui/hud/*.test.tsx` | `STD-04` §5.1, `REQ-004` |
+| 页面 Shadow HUD & 理解度自评 | `src/ui/hud/ReadingHudRoot.tsx`, `entrypoints/content.tsx`, `src/ui/styles/shadow-ui.css` | `tests/ui/hud/ReadingHudRoot.test.tsx`、`tests/core/tracker/session-controller.test.ts` | `STD-04` §5.1, `KB-03` §6.4, `REQ-004` |
+| 页面辅助开关共享状态 | `src/messaging/inpage-controls.ts#createInPageControls` | `tests/messaging/content-handlers.test.ts` | `KB-02` §2–3, `REQ-004` |
+| 阅读时长与字数格式化 | `src/utils/format.ts` | `tests/utils/format.test.ts` | `REQ-004` |
 | 高亮尺 & 排版净化 & Pacer 视图 | `src/ui/assist/*` | `tests/ui/assist/*.test.ts` | `STD-04` §5.2, `REQ-006` |
 | 360px Popup 控制台 | `src/ui/popup/*`, `entrypoints/popup/*` | `tests/ui/popup/App.test.tsx` | `STD-04` §5.3, `REQ-001`, `REQ-005` |
 | 全屏看板与设置中心 | `src/ui/dashboard/**`, `entrypoints/dashboard/*` | `tests/ui/dashboard/*.test.tsx` | `STD-04` §5.4, `REQ-007/008` |

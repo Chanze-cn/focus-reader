@@ -3,7 +3,7 @@ req_id: REQ-004
 title: 实现 Shadow DOM 隔离的清爽页面阅读进度条 HUD 与读后理解度自评微卡片
 milestone: M2
 priority: P0
-status: READY
+status: DONE
 zone: ZONE-UI-INPAGE
 depends_on: [REQ-003]
 context_docs:
@@ -84,15 +84,15 @@ updated_at: 2026-12-09
 ---
 
 ## 6. 验收标准清单（Acceptance Criteria）
-- [ ] **AC-1（清爽外观与防抖）**：顶部 3px 进度条与右下胶囊符合 `STD-04` 清爽毛玻璃细边框风格，所有动态数字具备 `tabular-nums`，每秒走表时胶囊宽度与文字零水平抖动。
-- [ ] **AC-2（数据完整展示）**：展开抽屉准确展示本页总字数、预估耗时、实际专注时长、页面停留时长、专注率、实时 WPM 与回读次数，支持一键暂停/继续与角落切换。
-- [ ] **AC-3（读后自评闭环）**：阅读进度达到 85% 时温和滑出自评卡片（每篇仅自动弹一次），评分后正确更新 `comprehensionScore` 与 `effectiveWpm` 并给出正向反馈。
-- [ ] **AC-4（样式隔离与门禁）**：全屏/打印自动隐藏；新增组件与工具单测全部通过，`pnpm typecheck && pnpm lint && pnpm test && pnpm build` 0 错误。
+- [x] **AC-1（清爽外观与防抖）**：顶部 3px 进度条与右下胶囊符合 `STD-04` 清爽毛玻璃细边框风格，所有动态数字具备 `tabular-nums`，每秒走表时胶囊宽度与文字零水平抖动。
+- [x] **AC-2（数据完整展示）**：展开抽屉准确展示本页总字数、预估耗时、实际专注时长、页面停留时长、专注率、实时 WPM 与回读次数，支持一键暂停/继续与角落切换。
+- [x] **AC-3（读后自评闭环）**：阅读进度达到 85% 时温和滑出自评卡片（每篇仅自动弹一次），评分后正确更新 `comprehensionScore` 与 `effectiveWpm` 并给出正向反馈。
+- [x] **AC-4（样式隔离与门禁）**：全屏/打印自动隐藏；新增组件与工具单测全部通过，`pnpm typecheck && pnpm lint && pnpm test && pnpm build` 0 错误。
 
 ---
 
 ## 7. Agent 交付收口检查单（Delivery & Writeback Checklist）
-- [ ] 已确认所有样式严格隔离在 Shadow DOM 内，未向宿主页面 `document.head` 泄漏任何全局样式。
-- [ ] 已在 `docs/knowledge/dev-logs/REQ-004-dev-log.md` 写入本次开发交接日志（说明 HUD 展开抽屉中预留的辅助工具开关回调供 `REQ-006` 对接）。
-- [ ] 已将本文档顶部 `status` 及 `docs/requirements/REQ-INDEX.md` 中对应状态更新为 `DONE`。
-- [ ] 已按 `docs/standards/01-git-workflow.md` 从 `main` 基线切分支完成规范提交（携带 `[REQ-004]`），并通过 `--no-ff` 合并回 `main`、删除临时特性分支，确认最终停留在干净的 `main` 分支。
+- [x] 已确认所有样式严格隔离在 Shadow DOM 内，未向宿主页面 `document.head` 泄漏任何全局样式。
+- [x] 已在 `docs/knowledge/dev-logs/REQ-004-dev-log.md` 写入本次开发交接日志（说明 HUD 展开抽屉中预留的辅助工具开关回调供 `REQ-006` 对接）。
+- [x] 已将本文档顶部 `status` 及 `docs/requirements/REQ-INDEX.md` 中对应状态更新为 `DONE`。
+- [x] 已按 `docs/standards/01-git-workflow.md` 从 `main` 基线切分支完成规范提交（携带 `[REQ-004]`），并通过 `--no-ff` 合并回 `main`、删除临时特性分支，确认最终停留在干净的 `main` 分支。
