@@ -66,6 +66,8 @@ flowchart TB
 
 `src/messaging/inpage-controls.ts#createInPageControls` 为 HUD、内容端消息和下游辅助组件提供同一份设置与 `InPageAssistState`。设置变更通过 `subscribeSettings` 推送。辅助开关和胶囊折叠状态在 SPA 切页或页面退出时重置为默认值。
 
+`ReadingHudRoot` 订阅共享开关，在同一 Shadow DOM 中挂载高亮尺与 Pacer。排版净化启用时由 `applyCleanTypography` 对正文容器应用作用域 CSS。正文切换或会话结束会卸载辅助层，移除作用域样式并清理 Pacer 计时器、监听器和观察器。
+
 现代知识网站（如掘金、知乎、Medium、Notion、GitHub Docs、语雀）大量采用单页应用（SPA，`pushState` / `replaceState`）切页。Content Script 必须支持无刷新切页生命周期管理：
 
 1. **初始触发时机**：`runAt: 'document_idle'`。先通过 `rule-matcher.ts` 检查当前 URL 是否命中黑名单：
@@ -92,7 +94,7 @@ flowchart TB
 | :--- | :--- | :--- | :--- |
 | `PING` | 检查后台通信是否可用 | `{}` | 返回 `{ pong: true }`。 |
 | `SESSION_START` | 自动识别或手动开启 | `SessionStartPayload` 含会话 ID、文章元数据、触发策略、开始时间与基线快照 | 幂等创建 `ACTIVE` 会话，返回会话基线与用户设置，设置进度角标。 |
-| `SESSION_HEARTBEAT` | 活跃期间每 5 秒、注意力变化、暂停/恢复或可见性变化 | `SessionHeartbeatPayload` 含累计计数、状态、切片和诊断增量及可选 `sessionStart` | 幂等更新会话、切片、诊断和当日汇总。服务工作线程缺少会话行时可由启动元数据及累计计数补建。 |
+| `SESSION_HEARTBEAT` | 活跃期间每 5 秒、注意力变化、暂停/恢复或可见性变化 | `SessionHeartbeatPayload` 含累计计数、状态、切片和诊断增量，可选 `sessionStart` 与 `pacerTargetWpm` | 幂等更新会话、切片、诊断和当日汇总。训练达标时同步标记 Pacer 使用情况。服务工作线程缺少会话行时可由启动元数据及累计计数补建。 |
 | `SESSION_SUBMIT_RATING` | 提交或修改 1–5 星理解度 | `SessionRatingPayload` 含 `sessionId`、`comprehensionScore` 和可选的 `heartbeat` | 在同一事务中刷新计数与未确认增量、保存评分、重算日汇总，返回 `{ effectiveWpm }`。已结束会话的基线样本资格变化时重算基线。 |
 | `SESSION_END` | SPA 切页、主动结束或 `pagehide` | `{ sessionId, finalHeartbeat?: Omit<SessionHeartbeatPayload, 'sessionId'> }` | 刷入最后一批增量，关闭角标。仅当 `elapsedMs < 5000 && readWords < 20` 时清理会话，其余置为 `COMPLETED` 并按资格更新基线。 |
 | `OPEN_DASHBOARD` | 用户从 Popup 或页面 HUD 打开看板 | `{ route?: string, sessionId?: string }` | 串行查找并复用当前扩展的 `dashboard.html` 标签页。显式提供参数时更新查询字符串，无参数时聚焦现有看板。返回 `{ tabId }`。 |
@@ -105,7 +107,7 @@ flowchart TB
 | `GET_ACTIVE_TAB_STATUS` | Content Script 或 Background 转发 | `{}` | 返回文章识别结果、`LiveSessionSnapshot` 和辅助工具状态。 |
 | `MANUAL_TOGGLE_TRACKING` | Content Script | `{ action: 'START' \| 'PAUSE' \| 'RESUME' \| 'STOP' }` | 启动、暂停、恢复或结束当前页追踪。有效策略为 `BLOCK` 时保持禁用。 |
 | `SITE_RULE_UPDATED` | Content Script | `{}` | 重新读取已保存规则，按当前 URL 重新应用有效策略并返回 `ActiveTabStatus`。 |
-| `UPDATE_INPAGE_ASSIST` | Content Script | `InPageAssistPatch` 含高亮尺、排版净化、Pacer、目标速度及胶囊折叠状态的可选更新 | 更新页面内共享状态并返回 `InPageAssistState`。HUD 即时显示状态，阅读辅助层由 `REQ-006` 订阅接入。 |
+| `UPDATE_INPAGE_ASSIST` | Content Script | `InPageAssistPatch` 含高亮尺、排版净化、Pacer、目标速度及胶囊折叠状态的可选更新 | 更新页面内共享状态并返回 `InPageAssistState`。HUD、视觉辅助层与 Pacer 即时应用同一状态。 |
 | `GET_TODAY_SUMMARY` | Background | `{}` | 返回 `{ dateKey, totalFocusedMs, totalReadWords, avgFocusRate, avgEffectiveWpm }`。优先读取当日汇总行。有效 WPM 取当日非空样本的算术平均值并取整，无有效速度样本时返回 `null`。 |
 
 `src/hooks/use-popup-controller.ts#usePopupController` 在 Popup 打开时每 1000ms 查询激活标签页的快照与今日简报，关闭时清理定时器和订阅。系统页面跳过内容端消息，未连接的 HTTP(S) 标签页提供刷新操作。用户切换站点策略时先保存本地规则，再通知当前标签页。其他已打开页面通过存储变更通知应用规则。

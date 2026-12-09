@@ -231,6 +231,43 @@ describe('SessionController', () => {
     ]);
   });
 
+  it('should mark only more than 15s of visible Pacer playback and persist the running speed', async () => {
+    const { reading, transport } = start([readerParagraph(0, 160, 60_000)]);
+    reading.setPacerPlayback(238);
+    await vi.advanceTimersByTimeAsync(7_000);
+    reading.pause();
+    await vi.advanceTimersByTimeAsync(8_000);
+    reading.resume();
+    reading.setPacerPlayback(258);
+    await vi.advanceTimersByTimeAsync(8_000);
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    document.dispatchEvent(new Event('visibilitychange'));
+    await vi.advanceTimersByTimeAsync(8_000);
+    await flush();
+    expect(
+      transport.heartbeat.mock.calls.every(([payload]) => payload.pacerTargetWpm === undefined),
+    ).toBe(true);
+    expect(await getSession(SESSION_ID)).toMatchObject({
+      isPacerUsed: false,
+      pacerTargetWpm: null,
+    });
+
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    document.dispatchEvent(new Event('visibilitychange'));
+    reading.setPacerPlayback(278);
+    await vi.advanceTimersByTimeAsync(1_000);
+    reading.stop();
+    await flush();
+
+    expect(transport.end.mock.lastCall?.[0].finalHeartbeat?.pacerTargetWpm).toBe(278);
+    expect(await getSession(SESSION_ID)).toMatchObject({
+      isPacerUsed: true,
+      pacerTargetWpm: 278,
+      status: 'COMPLETED',
+    });
+    expect(await getDailyStat(toDateKey(TEST_DATE))).toMatchObject({ pacerSessionCount: 1 });
+  });
+
   it('should report regressions, accumulate a single stall, and publish a confirmed rating', async () => {
     const earlier = readerParagraph(0, 80, 4_000);
     const later = readerParagraph(1, 100, 10_000);

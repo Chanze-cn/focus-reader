@@ -3,7 +3,7 @@ req_id: REQ-006
 title: 实现阅读障碍视觉减负辅助（高亮尺、可逆排版净化）与循序渐进 Pacer 配速训练器
 milestone: M3
 priority: P1
-status: READY
+status: DONE
 zone: ZONE-UI-INPAGE
 depends_on: [REQ-004]
 context_docs:
@@ -104,15 +104,15 @@ export function calculateRecommendedPacerWpm(baselineWpm: number, incrementRatio
 ---
 
 ## 6. 验收标准清单（Acceptance Criteria）
-- [ ] **AC-1（高亮尺体验）**：开启 Reading Ruler 后光标平滑引导、完全 `pointer-events: none` 不阻挡用户正常点击链接或划词复制文字。
-- [ ] **AC-2（排版净化无痕可逆）**：开启排版净化后正文行距、字距明显舒展且左对齐；关闭后宿主 DOM 属性与 `<style>` 节点彻底清理干净。
-- [ ] **AC-3（Pacer 渐进配速流畅与礼貌）**：Pacer 按 `baselineWpm * 1.08` 默认速度平滑推进，支持实时加减速、暂停继续；用户手动上滚回看时自动礼貌暂停不抢滚动条，且会话正确落盘 `isPacerUsed = true`。
-- [ ] **AC-4（测试与门禁）**：`pacer-engine` 单测覆盖率 >= 90%，`pnpm typecheck && pnpm lint && pnpm test && pnpm build` 0 错误通过。
+- [x] **AC-1（高亮尺体验）**：开启 Reading Ruler 后光标平滑引导、完全 `pointer-events: none` 不阻挡用户正常点击链接或划词复制文字。
+- [x] **AC-2（排版净化无痕可逆）**：开启排版净化后正文行距、字距明显舒展且左对齐；关闭后宿主 DOM 属性与 `<style>` 节点彻底清理干净。
+- [x] **AC-3（Pacer 渐进配速流畅与礼貌）**：Pacer 按 `baselineWpm * 1.08` 默认速度平滑推进，支持实时加减速、暂停继续；用户手动上滚回看时自动礼貌暂停不抢滚动条，且会话正确落盘 `isPacerUsed = true`。
+- [x] **AC-4（测试与门禁）**：`pacer-engine` 单测覆盖率 >= 90%，`pnpm typecheck && pnpm lint && pnpm test && pnpm build` 0 错误通过。
 
 ---
 
 ## 7. Agent 交付收口检查单（Delivery & Writeback Checklist）
-- [ ] 已确认 Pacer 与辅助层完全遵循 `STD-04` 温和清爽薄荷青视觉规范，无闪烁刺眼动效。
-- [ ] 已在 `docs/knowledge/dev-logs/REQ-006-dev-log.md` 写入本次开发交接日志。
-- [ ] 已将本文档顶部 `status` 及 `docs/requirements/REQ-INDEX.md` 中对应状态更新为 `DONE`。
+- [x] 已确认 Pacer 与辅助层完全遵循 `STD-04` 温和清爽薄荷青视觉规范，无闪烁刺眼动效。
+- [x] 已在 `docs/knowledge/dev-logs/REQ-006-dev-log.md` 写入本次开发交接日志。
+- [x] 已将本文档顶部 `status` 及 `docs/requirements/REQ-INDEX.md` 中对应状态更新为 `DONE`。
 - [ ] 已按 `docs/standards/01-git-workflow.md` 从 `main` 基线切分支完成规范提交（携带 `[REQ-006]`），并通过 `--no-ff` 合并回 `main`、删除临时特性分支，确认最终停留在干净的 `main` 分支。

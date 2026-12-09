@@ -1,4 +1,4 @@
-import type { ReactElement } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 import { ExternalLink } from 'lucide-react';
 import type { InPageAssistState, LiveSessionSnapshot } from '@/types/domain';
 import type { InPageAssistPatch } from '@/types/messaging';
@@ -24,6 +24,7 @@ interface HudDetailsProps {
   showTopProgressBar: boolean;
   onToggleTracking: () => void;
   onAssistChange: (patch: InPageAssistPatch) => void;
+  assistOptions: ReactNode;
   onDockChange: (position: HudPosition) => void;
   onProgressBarToggle: () => void;
   onOpenRating: () => void;
@@ -37,6 +38,7 @@ export function HudDetails({
   showTopProgressBar,
   onToggleTracking,
   onAssistChange,
+  assistOptions,
   onDockChange,
   onProgressBarToggle,
   onOpenRating,
@@ -88,6 +90,7 @@ export function HudDetails({
           </button>
         ))}
       </div>
+      {assistOptions}
       <div className="fr-hud-options">
         <label>
           <input type="checkbox" checked={showTopProgressBar} onChange={onProgressBarToggle} />

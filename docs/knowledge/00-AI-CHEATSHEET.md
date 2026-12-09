@@ -55,7 +55,8 @@ max_lines_budget: 200
 | **有效阅读速度** | `effectiveWpm` (`ewpm`) | `round(focusedWpm * factor)`；理解度 1~5 星系数：`1->0.40, 2->0.60, 3->0.80, 4->0.95, 5->1.00` (`null->1.0`) |
 | **HUD 自动自评** | `enablePostReadRatingPrompt` | 活跃、未失焦、HUD 可见且未评分。`progressRatio >= 0.85` 或 `maxScrollRatio >= 1 && focusedMs >= 30000` 时每会话提示一次，成功反馈 `2500ms` 后收起。 |
 | **基线滑动更新** | `baselineWpm` | 近 10 篇有效会话（评过分则需 `>=3星`）`focusedWpm` 中位数：`round(0.7*old + 0.3*median)` |
-| **Pacer 训练配速** | `pacerTargetWpm` | 默认推荐 `round(baselineWpm * 1.08)`（`+8%`）；每步时长 `(segWords/targetWpm)*60000 + 句末停顿(250~400ms)` |
+| **Pacer 训练配速** | `pacerTargetWpm` | 默认推荐 `round(baselineWpm * (1 + pacerStepIncrementRatio))`（默认 `+8%`），限制到 `80–800`。`<=45` 字整段推进，长段按视觉行拆分。每步 `(segmentWords / targetWpm) * 60000`，段尾另加 `250ms`，句末标点段尾加 `400ms`。 |
+| **Pacer 跟随与训练标记** | `pacerTargetWpm` / `isPacerUsed` | 引导行低于视口 `75%` 时可滚至 `30%`。连续上滚 `>=140px` 暂停回看。可见且实际播放累计 `>15s` 后，心跳携带目标配速，后台持久化训练标记。 |
 
 ---
 
@@ -96,7 +97,7 @@ max_lines_budget: 200
 | 中英混合计字与预估耗时 | `src/core/detector/word-counter.ts` | `tests/core/detector/word-counter.test.ts` | `KB-03` §2, `REQ-002` |
 | 信号采集、注意力四态、诊断与字速 | `src/core/tracker/{signal-collector,attention-machine,diagnostics,wpm-calculator}.ts` | `tests/core/tracker/*.test.ts` | `KB-03` §3-6, `REQ-003` |
 | 页面会话、SPA 轮转与实时快照 | `src/core/tracker/session-controller.ts#SessionController`、`src/messaging/content-handlers.ts#registerContentTracking` | `tests/core/tracker/session-controller.test.ts`、`tests/messaging/content-handlers.test.ts` | `KB-02` §2, `REQ-003` |
-| Pacer 渐进配速调度算法 | `src/core/pacer/pacer-engine.ts` | `tests/core/pacer/pacer-engine.test.ts` | `KB-03` §6.3, `REQ-006` |
+| Pacer 渐进配速调度算法 | `src/core/pacer/pacer-engine.ts#buildPacerSchedule`、`PacerProgress` | `tests/core/pacer/pacer-engine.test.ts` | `KB-03` §6.3, `REQ-006` |
 | 看板趋势与耐力分桶统计纯函数 | `src/core/analytics/reading-insights.ts` | `tests/core/analytics/*.test.ts` | `REQ-007` |
 | Dexie v1 / 会话 / 按日汇总 | `src/storage/db.ts`, `src/storage/repositories/*` | `tests/storage/session-repo.test.ts` | `KB-04`, `REQ-001` |
 | 配置 / 站点规则 / JSON 与 CSV 备份 | `src/storage/{settings-store,backup-service}.ts` | `tests/storage/settings-store.test.ts` | `KB-04`, `REQ-001/005/008` |
@@ -106,6 +107,6 @@ max_lines_budget: 200
 | 页面 Shadow HUD & 理解度自评 | `src/ui/hud/ReadingHudRoot.tsx`, `entrypoints/content.tsx`, `src/ui/styles/shadow-ui.css` | `tests/ui/hud/ReadingHudRoot.test.tsx`、`tests/core/tracker/session-controller.test.ts` | `STD-04` §5.1, `KB-03` §6.4, `REQ-004` |
 | 页面辅助开关共享状态 | `src/messaging/inpage-controls.ts#createInPageControls` | `tests/messaging/content-handlers.test.ts` | `KB-02` §2–3, `REQ-004` |
 | 阅读时长与字数格式化 | `src/utils/format.ts` | `tests/utils/format.test.ts` | `REQ-004` |
-| 高亮尺 & 排版净化 & Pacer 视图 | `src/ui/assist/*` | `tests/ui/assist/*.test.ts` | `STD-04` §5.2, `REQ-006` |
+| 高亮尺、排版净化与 Pacer 引导层 | `src/ui/assist/*`、`src/hooks/use-pacer-playback.ts` | `tests/ui/assist/*.test.ts`、Chromium 扩展验收 | `STD-04` §5.2, `REQ-006` |
 | 360px Popup 控制台与今日简报 | `src/ui/popup/*`, `src/hooks/use-popup-controller.ts`, `entrypoints/popup/*` | `tests/ui/popup/App.test.tsx`、`tests/storage/session-repo.test.ts` | `STD-04` §5.3, `KB-02` §3.2, `KB-04` §1.5, `REQ-005` |
 | 全屏看板与设置中心 | `src/ui/dashboard/**`, `entrypoints/dashboard/*` | `tests/ui/dashboard/*.test.tsx` | `STD-04` §5.4, `REQ-007/008` |

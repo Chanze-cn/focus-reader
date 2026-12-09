@@ -43,6 +43,9 @@ function createSession(initial: Partial<LiveSessionSnapshot> = {}) {
     for (const listener of listeners) listener(snapshot);
   }
   const controller = {
+    article: { rootElement: null, paragraphs: [] },
+    baselineWpm: 220,
+    setPacerPlayback: vi.fn(),
     getSnapshot: () => snapshot,
     subscribeSnapshot(listener: (value: LiveSessionSnapshot) => void) {
       listener(snapshot);
