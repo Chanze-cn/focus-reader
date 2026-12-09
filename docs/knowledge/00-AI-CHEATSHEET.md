@@ -83,6 +83,7 @@ max_lines_budget: 200
 ## 6. 清爽 UI 设计 Token 速查 `<!-- @ai-card: ui-tokens -->`
 - **表面/文字 (Light | Warm-Paper | Dark)**：`--fr-bg-app` (`#F8FAFC` | `#F7F4EE` | `#0B1120`) · `--fr-bg-surface` (`#FFFFFF` | `#FCFBF8` | `#111827`) · `--fr-border-default` (`#E2E8F0` | `#E5E0D5` | `#1F2937`) · `--fr-text-primary` (`#0F172A` | `#1C1917` | `#F1F5F9`)
 - **四态语义色**：`FOCUSED` 薄荷青 `#0D9488 / #14B8A6` · `SKIMMING` 天蓝 `#0284C7 / #38BDF8` · `STALLED` 温和琥珀 `#D97706 / #F59E0B` · `DISTRACTED` 静谧灰 `#94A3B8`
+- **复盘色带**：专注、扫读和卡顿复用 `--fr-hud-*`。分心使用 `--fr-timeline-distracted`（浅色 `#CBD5E1`，深色沿用分心状态色）。
 - **组件形态**：看板卡片 `rounded-xl` (`12px`) + `1px` 细边框**无阴影**；Popup 固定宽 `360px`；顶部进度条高 `3px`；胶囊 HUD 高 `32px`，极简圆环 `28px`，详情抽屉宽 `272px`。
 
 ---
@@ -98,7 +99,7 @@ max_lines_budget: 200
 | 信号采集、注意力四态、诊断与字速 | `src/core/tracker/{signal-collector,attention-machine,diagnostics,wpm-calculator}.ts` | `tests/core/tracker/*.test.ts` | `KB-03` §3-6, `REQ-003` |
 | 页面会话、SPA 轮转与实时快照 | `src/core/tracker/session-controller.ts#SessionController`、`src/messaging/content-handlers.ts#registerContentTracking` | `tests/core/tracker/session-controller.test.ts`、`tests/messaging/content-handlers.test.ts` | `KB-02` §2, `REQ-003` |
 | Pacer 渐进配速调度算法 | `src/core/pacer/pacer-engine.ts#buildPacerSchedule`、`PacerProgress` | `tests/core/pacer/pacer-engine.test.ts` | `KB-03` §6.3, `REQ-006` |
-| 看板趋势与耐力分桶统计纯函数 | `src/core/analytics/reading-insights.ts` | `tests/core/analytics/*.test.ts` | `REQ-007` |
+| 看板趋势、耐力与 Pacer 对比 | `src/core/analytics/reading-insights.ts`、`src/storage/repositories/analytics-repo.ts` | `tests/core/analytics/reading-insights.test.ts`、`tests/storage/analytics-repo.test.ts` | `KB-03` §7、`KB-04` §1.6 |
 | Dexie v1 / 会话 / 按日汇总 | `src/storage/db.ts`, `src/storage/repositories/*` | `tests/storage/session-repo.test.ts` | `KB-04`, `REQ-001` |
 | 配置 / 站点规则 / JSON 与 CSV 备份 | `src/storage/{settings-store,backup-service}.ts` | `tests/storage/settings-store.test.ts` | `KB-04`, `REQ-001/005/008` |
 | 跨端通信总线与 BG 路由 | `src/messaging/{bus,handlers}.ts`, `entrypoints/background.ts` | `tests/storage/messaging.test.ts` | `KB-02` §3 |
@@ -109,4 +110,4 @@ max_lines_budget: 200
 | 阅读时长与字数格式化 | `src/utils/format.ts` | `tests/utils/format.test.ts` | `REQ-004` |
 | 高亮尺、排版净化与 Pacer 引导层 | `src/ui/assist/*`、`src/hooks/use-pacer-playback.ts` | `tests/ui/assist/*.test.ts`、Chromium 扩展验收 | `STD-04` §5.2, `REQ-006` |
 | 360px Popup 控制台与今日简报 | `src/ui/popup/*`, `src/hooks/use-popup-controller.ts`, `entrypoints/popup/*` | `tests/ui/popup/App.test.tsx`、`tests/storage/session-repo.test.ts` | `STD-04` §5.3, `KB-02` §3.2, `KB-04` §1.5, `REQ-005` |
-| 全屏看板与设置中心 | `src/ui/dashboard/**`, `entrypoints/dashboard/*` | `tests/ui/dashboard/*.test.tsx` | `STD-04` §5.4, `REQ-007/008` |
+| 全屏看板、单篇时间轴与设置入口 | `entrypoints/dashboard/App.tsx`、`src/ui/dashboard/{DashboardLayout,AttentionTimelineBar,SettingsTab}.tsx` | `tests/ui/dashboard/*.test.tsx` | `KB-02` §3.2、`STD-04` §5.4、`REQ-007/008` |

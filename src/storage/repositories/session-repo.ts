@@ -1,3 +1,4 @@
+import { isInDateRange, type DateRange } from '@/core/analytics/reading-insights';
 import { db } from '@/storage/db';
 import type {
   AttentionSlice,
@@ -7,7 +8,7 @@ import type {
   ReadingSession,
 } from '@/types/storage';
 import { normalizeArticleUrl } from '@/utils/url';
-import { recomputeDailyStat } from './stats-repo';
+import { isFlickerSession, recomputeDailyStat } from './stats-repo';
 
 export function createSession(session: ReadingSession): Promise<string> {
   return db.sessions.add({ ...session, url: normalizeArticleUrl(session.url) });
@@ -19,6 +20,74 @@ export function getSession(id: string): Promise<ReadingSession | undefined> {
 
 export function listSessionsByDate(dateKey: string): Promise<ReadingSession[]> {
   return db.sessions.where('dateKey').equals(dateKey).sortBy('startedAt');
+}
+
+export interface SessionPageQuery {
+  range: DateRange;
+  domain: string;
+  completion: 'all' | 'finished' | 'unfinished';
+  pacer: 'all' | 'used' | 'unused';
+  after: SessionCursor | null;
+}
+
+export type SessionCursor = Pick<ReadingSession, 'id' | 'startedAt'>;
+
+export interface SessionPage {
+  sessions: ReadingSession[];
+  next: SessionCursor | null;
+}
+
+const SESSION_PAGE_SIZE = 20;
+
+export async function listSessionPage(query: SessionPageQuery): Promise<SessionPage> {
+  const { after, range, domain, completion, pacer } = query;
+  const ordered = after
+    ? db.sessions.where('startedAt').belowOrEqual(after.startedAt)
+    : db.sessions.orderBy('startedAt');
+  const rows = await ordered
+    .reverse()
+    .filter((session) => {
+      if (after && session.startedAt === after.startedAt && session.id >= after.id) return false;
+      if (isFlickerSession(session) || !isInDateRange(session.dateKey, range)) return false;
+      if (domain && session.domain !== domain) return false;
+      const finished = session.progressRatio >= 0.85;
+      const trained = session.isPacerUsed === true;
+      return (
+        (completion === 'all' || finished === (completion === 'finished')) &&
+        (pacer === 'all' || trained === (pacer === 'used'))
+      );
+    })
+    .limit(SESSION_PAGE_SIZE + 1)
+    .toArray();
+
+  const sessions = rows.slice(0, SESSION_PAGE_SIZE);
+  const tail = sessions.at(-1);
+  return {
+    sessions,
+    next:
+      rows.length > SESSION_PAGE_SIZE && tail ? { id: tail.id, startedAt: tail.startedAt } : null,
+  };
+}
+
+export async function listSessionDomains(): Promise<string[]> {
+  return (await db.sessions.orderBy('domain').uniqueKeys()).filter(
+    (domain): domain is string => typeof domain === 'string' && domain.length > 0,
+  );
+}
+
+export interface SessionDetail {
+  session: ReadingSession;
+  slices: AttentionSlice[];
+  events: DiagnosticEvent[];
+}
+
+export function getSessionDetail(id: string): Promise<SessionDetail | null> {
+  return db.transaction('r', db.sessions, db.attentionSlices, db.diagnosticEvents, async () => {
+    const session = await getSession(id);
+    if (!session) return null;
+    const [slices, events] = await Promise.all([listAttentionSlices(id), listDiagnosticEvents(id)]);
+    return { session, slices, events };
+  });
 }
 
 export function withSessionWrite<T>(write: () => Promise<T>): Promise<T> {

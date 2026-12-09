@@ -164,6 +164,16 @@ export interface DailyStat {
 
 ---
 
+### 1.6 看板查询与单篇复盘 `<!-- @ai-anchor: dashboard-queries -->`
+
+| 入口 | 查询与一致性 |
+| :--- | :--- |
+| `analytics-repo.getOverviewReport` | 首屏按 `dailyStats.dateKey` 读取当前与上一周期预聚合记录，输出概览指标和字速趋势。日历与四态时长图按日期索引读取会话的四态时长。 |
+| `analytics-repo.getDiagnosticsReport` | 在只读事务中读取范围内的日汇总、有效会话和其对应的注意力切片，交给纯计算层产出耐力与 Pacer 对比。 |
+| `session-repo.listSessionPage` | 按 `startedAt` 倒序，每页 20 条，以 `(startedAt, id)` 为后续页游标。日期、域名、阅读覆盖率及 Pacer 筛选在仓储层执行。已有记录缺少 Pacer 标记时归入普通阅读。 |
+| `session-repo.getSessionDetail` | 一个只读事务取主记录、按偏移排序的切片及诊断事件。看板订阅 IndexedDB 变更以刷新已打开的复盘。 |
+| 补评和删除 | 补评由后台处理 `SESSION_SUBMIT_RATING`。已结束的历史会话可从看板确认删除，主记录、切片、诊断和对应日汇总在同一个写事务内同步更新。 |
+
 ## 2. `chrome.storage.local` 配置与站点规则模型
 
 存储键统一收敛为两个顶层命名空间键：`fr_user_settings` 与 `fr_site_rules`。

@@ -10,15 +10,18 @@ import { useExtensionTheme } from './use-extension-theme';
 
 type Theme = UserSettings['theme'];
 
-interface DashboardTheme {
-  theme: Theme;
+export interface DashboardTheme extends Pick<
+  UserSettings,
+  'theme' | 'baselineWpm' | 'pacerStepIncrementRatio'
+> {
   pending: boolean;
   error: string;
   selectTheme: (value: Theme) => Promise<void>;
 }
 
 export function useDashboardTheme(): DashboardTheme {
-  const [theme, setTheme] = useState(DEFAULT_USER_SETTINGS.theme);
+  const [settings, setSettings] = useState(DEFAULT_USER_SETTINGS);
+  const { theme, baselineWpm, pacerStepIncrementRatio } = settings;
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
 
@@ -26,11 +29,11 @@ export function useDashboardTheme(): DashboardTheme {
     let useInitial = true;
     const unsubscribe = subscribeSettings((settings) => {
       useInitial = false;
-      setTheme(settings.theme);
+      setSettings(settings);
     });
     void getSettings().then(
       (settings) => {
-        if (useInitial) setTheme(settings.theme);
+        if (useInitial) setSettings(settings);
       },
       () => {
         if (useInitial) setError('暂时无法读取已保存的主题。');
@@ -45,7 +48,7 @@ export function useDashboardTheme(): DashboardTheme {
   useExtensionTheme(theme);
 
   async function selectTheme(value: Theme): Promise<void> {
-    setTheme(value);
+    setSettings((current) => ({ ...current, theme: value }));
     setError('');
     if (!globalThis.chrome?.storage?.local) return;
 
@@ -59,5 +62,5 @@ export function useDashboardTheme(): DashboardTheme {
     }
   }
 
-  return { theme, pending, error, selectTheme };
+  return { theme, baselineWpm, pacerStepIncrementRatio, pending, error, selectTheme };
 }
