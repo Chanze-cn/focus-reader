@@ -32,6 +32,7 @@
   --fr-hud-skimming: #38bdf8;
   --fr-hud-stalled: #f59e0b;
   --fr-hud-distracted: #94a3b8;
+  --fr-timeline-distracted: #cbd5e1;
   --fr-motion-duration: 220ms;
   --fr-motion-easing: cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -60,6 +61,7 @@
   --fr-state-skimming: #38bdf8;
   --fr-state-stalled: #f59e0b;
   --fr-state-distracted: #64748b;
+  --fr-timeline-distracted: var(--fr-state-distracted);
   --fr-state-focused-soft: #123b37;
   --fr-state-skimming-soft: #123047;
   --fr-state-stalled-soft: #3b2c16;

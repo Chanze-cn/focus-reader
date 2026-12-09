@@ -112,7 +112,7 @@ flowchart TB
 
 `src/hooks/use-popup-controller.ts#usePopupController` 在 Popup 打开时每 1000ms 查询激活标签页的快照与今日简报，关闭时清理定时器和订阅。系统页面跳过内容端消息，未连接的 HTTP(S) 标签页提供刷新操作。用户切换站点策略时先保存本地规则，再通知当前标签页。其他已打开页面通过存储变更通知应用规则。
 
-看板骨架识别 `overview`、`sessions`、`training` 和 `settings` 四个 `route` 值。`sessions` 用于进入单篇复盘导航，具体会话详情由 `REQ-007` 接入。
+看板识别 `overview`、`sessions`、`training` 和 `settings` 四个 `route` 值，`range` 支持 `7`、`30`、`90` 和 `all`，默认 30 天。HUD 或 Popup 通过 `OPEN_DASHBOARD` 传入 `sessionId` 后直接定位单篇复盘。看板补评复用 `SESSION_SUBMIT_RATING`，沿用同一事务重算有效字速和日汇总。会话历史和训练诊断在进入视图时加载，主题与配速参数复用一个设置订阅。`SettingsTab` 供 `REQ-008` 接入。
 
 ---
 

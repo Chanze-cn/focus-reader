@@ -3,7 +3,7 @@ req_id: REQ-007
 title: 实现内置全屏专注力复盘、阅读障碍诊断与长期阅读速度成长看板
 milestone: M4
 priority: P0
-status: READY
+status: DONE
 zone: ZONE-UI-DASHBOARD
 depends_on: [REQ-003]
 context_docs:
@@ -92,15 +92,15 @@ updated_at: 2026-12-09
 ---
 
 ## 5. 验收标准清单（Acceptance Criteria）
-- [ ] **AC-1（清爽高颜值看板）**：整体界面遵循 `STD-04` 纯净浅底 + 1px 细边框 Bento 布局，支持浅色/暖纸/深色切换，空数据状态优雅清晰。
-- [ ] **AC-2（单篇时间轴精准复盘）**：点击任意一篇文章（或从页面 HUD 跳转），能清晰看到横向四态专注时间轴色带、预估/专注/停留三项时间对比、回读/卡顿事件锚点与卡顿段落摘要，并支持补评理解度与删除记录。
-- [ ] **AC-3（长期进步与问题诊断可视化）**：准确渲染 WPM vs EWPM 成长趋势线、每千字回读率趋势以及注意力耐力分时段诊断结论。
-- [ ] **AC-4（单测与门禁）**：分析聚合函数单测覆盖率 >= 90%，`pnpm typecheck && pnpm lint && pnpm test && pnpm build` 全部 0 错误通过。
+- [x] **AC-1（清爽高颜值看板）**：整体界面遵循 `STD-04` 纯净浅底 + 1px 细边框 Bento 布局，支持浅色/暖纸/深色切换，空数据状态优雅清晰。
+- [x] **AC-2（单篇时间轴精准复盘）**：点击任意一篇文章（或从页面 HUD 跳转），能清晰看到横向四态专注时间轴色带、预估/专注/停留三项时间对比、回读/卡顿事件锚点与卡顿段落摘要，并支持补评理解度与删除记录。
+- [x] **AC-3（长期进步与问题诊断可视化）**：准确渲染 WPM vs EWPM 成长趋势线、每千字回读率趋势以及注意力耐力分时段诊断结论。
+- [x] **AC-4（单测与门禁）**：分析聚合函数单测覆盖率 >= 90%，`pnpm typecheck && pnpm lint && pnpm test && pnpm build` 全部 0 错误通过。
 
 ---
 
 ## 6. Agent 交付收口检查单（Delivery & Writeback Checklist）
-- [ ] 已确认看板第四个导航页签已留好清晰的 `SettingsTab` 接入点供 `REQ-008` 挂载。
-- [ ] 已在 `docs/knowledge/dev-logs/REQ-007-dev-log.md` 写入本次开发交接日志。
-- [ ] 已将本文档顶部 `status` 及 `docs/requirements/REQ-INDEX.md` 中对应状态更新为 `DONE`。
-- [ ] 已按 `docs/standards/01-git-workflow.md` 从 `main` 基线切分支完成规范提交（携带 `[REQ-007]`），并通过 `--no-ff` 合并回 `main`、删除临时特性分支，确认最终停留在干净的 `main` 分支。
+- [x] 已确认看板第四个导航页签已留好清晰的 `SettingsTab` 接入点供 `REQ-008` 挂载。
+- [x] 已在 `docs/knowledge/dev-logs/REQ-007-dev-log.md` 写入本次开发交接日志。
+- [x] 已将本文档顶部 `status` 及 `docs/requirements/REQ-INDEX.md` 中对应状态更新为 `DONE`。
+- [x] 已按 `docs/standards/01-git-workflow.md` 从 `main` 创建独立 worktree 并提交 `[REQ-007]`，追平最新主干后通过 `--no-ff` 合流，清理临时特性分支并验证 `origin/main`。
