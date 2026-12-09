@@ -26,7 +26,7 @@ flowchart LR
 
 | 需求编号 | 里程碑 | 优先级 | 当前状态 | 前置依赖 | 需求文档链接与核心目标 |
 | :--- | :---: | :---: | :---: | :--- | :--- |
-| **REQ-001** | M1 | P0 | `READY` | 无 | [`REQ-001-project-scaffold.md`](./REQ-001-project-scaffold.md)<br>WXT + React 19 + TS + Tailwind + Dexie 脚手架、设计 Token、数据库与消息总线基建 |
+| **REQ-001** | M1 | P0 | `DONE` | 无 | [`REQ-001-project-scaffold.md`](./REQ-001-project-scaffold.md)<br>WXT + React 19 + TS + Tailwind + Dexie 脚手架、设计 Token、数据库与消息总线基建 |
 | **REQ-002** | M2 | P0 | `READY` | `REQ-001` | [`REQ-002-article-detector-and-parser.md`](./REQ-002-article-detector-and-parser.md)<br>智能文章页检测、正文段落提取、中英混合计字（代码块降权）、预估耗时与站点规则匹配 |
 | **REQ-003** | M2 | P0 | `READY` | `REQ-002` | [`REQ-003-attention-tracking-engine.md`](./REQ-003-attention-tracking-engine.md)<br>行为信号被动采集、视口段落覆盖进度、注意力四态状态机、回读/卡顿诊断与 5s 心跳存储闭环 |
 | **REQ-004** | M2 | P0 | `READY` | `REQ-003` | [`REQ-004-inpage-reading-hud.md`](./REQ-004-inpage-reading-hud.md)<br>Shadow DOM 隔离的顶部 3px 状态进度条、清爽胶囊 HUD 浮窗与读后 1-5 星理解度自评微卡片 |

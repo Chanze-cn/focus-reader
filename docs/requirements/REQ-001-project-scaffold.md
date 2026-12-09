@@ -3,7 +3,7 @@ req_id: REQ-001
 title: 初始化 WXT + React 工程脚手架、设计系统 Token、本地存储层与跨端消息总线
 milestone: M1
 priority: P0
-status: READY
+status: DONE
 zone: "ZONE-CONTRACT, ZONE-STORAGE-BUS"
 depends_on: []
 context_docs:
@@ -106,15 +106,15 @@ updated_at: 2026-12-09
 ---
 
 ## 7. 验收标准清单（Acceptance Criteria）
-- [ ] **AC-1（目录与类型对齐）**：所有目录结构与命名严格符合 `STD-02`，`src/types/*` 与 `KB-01 ~ KB-04` 字段零偏差。
-- [ ] **AC-2（存储层单测）**：基于 `fake-indexeddb` 验证 `session-repo` 的创建、切片游程追加、`dailyStats` 按日汇总计算，以及 `settings-store` 默认值合并与更新测试全部通过。
-- [ ] **AC-3（UI 骨架与跨端跳转）**：构建出的 `.output/chrome-mv3` 包含完整的 `manifest.json`、Popup、Dashboard、Background 与 Content Script；设计 Token 包含浅色、暖纸色、深色三套清爽主题。
-- [ ] **AC-4（工程门禁）**：`pnpm typecheck`、`pnpm lint`、`pnpm test`、`pnpm build` 全部 0 错误通过。
+- [x] **AC-1（目录与类型对齐）**：所有目录结构与命名严格符合 `STD-02`，`src/types/*` 与 `KB-01 ~ KB-04` 字段零偏差。
+- [x] **AC-2（存储层单测）**：基于 `fake-indexeddb` 验证 `session-repo` 的创建、切片游程追加、`dailyStats` 按日汇总计算，以及 `settings-store` 默认值合并与更新测试全部通过。
+- [x] **AC-3（UI 骨架与跨端跳转）**：构建出的 `.output/chrome-mv3` 包含完整的 `manifest.json`、Popup、Dashboard、Background 与 Content Script；设计 Token 包含浅色、暖纸色、深色三套清爽主题。
+- [x] **AC-4（工程门禁）**：`pnpm typecheck`、`pnpm lint`、`pnpm test`、`pnpm build` 全部 0 错误通过。
 
 ---
 
 ## 8. Agent 交付收口检查单（Delivery & Writeback Checklist）
-- [ ] 已核对代码中的数据结构与 `docs/knowledge/04-data-model-and-storage.md` 完全一致。
-- [ ] 已在 `docs/knowledge/dev-logs/REQ-001-dev-log.md` 写入本次开发交接日志。
-- [ ] 已将本文档顶部 `status` 及 `docs/requirements/REQ-INDEX.md` 中对应状态更新为 `DONE`。
-- [ ] 已按 `docs/standards/01-git-workflow.md` 完成规范化 Git Commit（携带 `[REQ-001]`）。
+- [x] 已核对代码中的数据结构与 `docs/knowledge/04-data-model-and-storage.md` 完全一致。
+- [x] 已在 `docs/knowledge/dev-logs/REQ-001-dev-log.md` 写入本次开发交接日志。
+- [x] 已将本文档顶部 `status` 及 `docs/requirements/REQ-INDEX.md` 中对应状态更新为 `DONE`。
+- [x] 已按 `docs/standards/01-git-workflow.md` 完成规范化 Git Commit（携带 `[REQ-001]`）。

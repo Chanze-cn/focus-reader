@@ -31,6 +31,8 @@ related_reqs: [REQ-002, REQ-003, REQ-004, REQ-006, REQ-007]
      - 有效文本块（段落/列表项）数量 `paragraphCount >= 3`。
 
 ### 1.3 段落分块映射（Paragraph Block Indexing）
+共享 `ParagraphMeta` 接口位于 `src/types/domain.ts`。
+
 将正文容器内所有可读叶子块元素（`p, li, blockquote, h1, h2, h3, h4, pre`）按文档流顺序提取为有序数组 `ParagraphMeta[]`（在内存中通过 `WeakMap<Element, ParagraphMeta>` 或轻量索引维护，不破坏页面布局）：
 ```typescript
 export interface ParagraphMeta {

@@ -1,0 +1,69 @@
+@import 'tailwindcss' source(none);
+@import './tokens.css';
+
+@source '..';
+@source '../../../entrypoints';
+
+@theme inline {
+  --color-fr-app: var(--fr-bg-app);
+  --color-fr-surface: var(--fr-bg-surface);
+  --color-fr-subtle: var(--fr-bg-subtle);
+  --color-fr-border: var(--fr-border-default);
+  --color-fr-primary: var(--fr-text-primary);
+  --color-fr-secondary: var(--fr-text-secondary);
+  --color-fr-muted: var(--fr-text-muted);
+  --color-fr-accent: var(--fr-accent-strong);
+  --color-fr-accent-ink: var(--fr-accent-ink);
+  --color-fr-pacer: var(--fr-accent-pacer);
+  --color-fr-focused: var(--fr-state-focused);
+  --color-fr-skimming: var(--fr-state-skimming);
+  --color-fr-stalled: var(--fr-state-stalled);
+  --color-fr-distracted: var(--fr-state-distracted);
+  --color-fr-focused-soft: var(--fr-state-focused-soft);
+  --color-fr-skimming-soft: var(--fr-state-skimming-soft);
+  --color-fr-stalled-soft: var(--fr-state-stalled-soft);
+  --color-fr-distracted-soft: var(--fr-state-distracted-soft);
+  --font-sans: var(--fr-font-sans);
+  --font-mono: var(--fr-font-mono);
+  --radius-md: var(--fr-radius-control);
+  --radius-xl: var(--fr-radius-card);
+}
+
+@layer base {
+  body {
+    @apply bg-fr-app font-sans text-fr-primary;
+    line-height: 1.75;
+    text-align: left;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--fr-accent-strong);
+    outline-offset: 3px;
+  }
+}
+
+@layer components {
+  .fr-progress {
+    --fr-progress-fill: var(--fr-state-focused);
+    appearance: none;
+    overflow: hidden;
+    background: var(--fr-bg-subtle);
+  }
+
+  .fr-progress[data-state='SKIMMING'] {
+    --fr-progress-fill: var(--fr-state-skimming);
+  }
+  .fr-progress[data-state='STALLED'] {
+    --fr-progress-fill: var(--fr-state-stalled);
+  }
+  .fr-progress[data-state='DISTRACTED'] {
+    --fr-progress-fill: var(--fr-state-distracted);
+  }
+  .fr-progress::-webkit-progress-bar {
+    background: var(--fr-bg-subtle);
+  }
+  .fr-progress::-webkit-progress-value {
+    background: var(--fr-progress-fill);
+    transition: all var(--fr-motion-duration) var(--fr-motion-easing);
+  }
+}

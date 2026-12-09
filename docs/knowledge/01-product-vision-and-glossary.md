@@ -42,10 +42,12 @@ flowchart LR
 
 > **强制约束**：所有代码中的变量名、TypeScript 类型名、数据库字段名、通信消息字段名必须严格对齐下表中的 **标准英文标识**，严禁自造同义词。
 
+共享领域类型位于 `src/types/domain.ts`，持久化字段与跨端负载分别位于 `src/types/storage.ts` 和 `src/types/messaging.ts`。阈值与计算细节以 [KB-03](./03-attention-and-wpm-engine.md) 为准。
+
 | 中文术语 | 标准英文标识 | 精确定义与计算口径 |
 | :--- | :--- | :--- |
 | **标准字数单元** | `WordUnit` (`wordCount`) | 中英混合文本统一计量单位：**1 个汉字（或日韩字符）= 1 WordUnit**；**1 个英文/拉丁空格分词单词 = 1 WordUnit**。同时保留 `cjkCharCount` 与 `latinWordCount` 明细。 |
-| **个人基线阅读速度** | `baselineWpm` | 用户当前的平均专注阅读速度（单位：`WordUnits / 分钟`）。初始默认值 `220`，随最近 7 天有效会话的中位数动态平滑更新（也可手动设定）。 |
+| **个人基线阅读速度** | `baselineWpm` | 用户当前的平均专注阅读速度（单位：`WordUnits / 分钟`）。初始默认值 `220`，按最近 10 篇有效会话的专注 WPM 中位数平滑更新（也可手动设定）。 |
 | **预估阅读时长** | `estimatedDurationMs` | 基于文章总字数与个人基线速度预估的专注读完耗时：`(totalWords / baselineWpm) * 60000`（毫秒）。 |
 | **会话自然总跨度** | `elapsedMs` | 从会话创建（打开文章开始阅读）到会话结束的自然钟表总跨度（包含切去其他标签页的时间）。 |
 | **页面实际停留时长** | `tabVisibleMs` | 该文章标签页处于浏览器**前台可见状态**（`visibilityState === 'visible'`）的累计总毫秒数。 |
@@ -55,7 +57,7 @@ flowchart LR
 | **阅读覆盖进度** | `progressRatio` | 已实际进入有效阅读视口并停留达标的正文累计字数占全文总字数的比例（`0 ~ 1`），区别于单纯拉到底部的滚动条位置 `maxScrollRatio`。 |
 | **注意力四态** | `AttentionState` | 离散时间片（每秒评估）的四个互斥状态：<br>1. `FOCUSED`（专注阅读）<br>2. `SKIMMING`（快速扫读）<br>3. `STALLED`（卡顿停滞/反复挣扎）<br>4. `DISTRACTED`（失焦切出/超时发呆离开） |
 | **注意力时间轴切片** | `AttentionSlice` | 将连续相同 `AttentionState` 合并（游程编码 RLE）后的时间区间记录，用于绘制单篇专注时间轴色带。 |
-| **原始阅读速度** | `rawWpm` | 单篇有效阅读期间的看字速度：`(readWords / (activeReadingMs / 60000))`，要求至少阅读满 30 秒且 `readWords >= 80` 才生成有效 WPM。 |
+| **原始阅读速度** | `rawWpm` | 单篇有效阅读期间的看字速度 `round(readWords / (activeReadingMs / 60000))`。有效样本须满足 `activeReadingMs >= 20000` 且 `readWords >= 60`。 |
 | **专注阅读速度** | `focusedWpm` | 仅统计 `FOCUSED` 状态期间推进的字数与 `focusedMs` 之比，更能代表用户扎实阅读时的真实速度。 |
 | **读后理解度评分** | `comprehensionScore` | 读完后用户可选的 1~5 档自评（`1`: 几乎没懂 ~ `5`: 完全掌握；未评记为 `null`）。 |
 | **有效阅读速度** | `effectiveWpm` (`ewpm`) | `focusedWpm * comprehensionFactor`（理解度系数：`5星=1.0`, `4星=0.95`, `3星=0.80`, `2星=0.60`, `1星=0.40`；若未评分则等于 `focusedWpm`）。用于衡量“既快又懂”的真实能力进步。 |

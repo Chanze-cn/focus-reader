@@ -27,6 +27,8 @@ db.version(1).stores({
 });
 ```
 
+`src/storage/db.ts` 导出 `FocusReaderDB` 和 `db`。实体契约位于 `src/types/storage.ts`，其中 `isPacerUsed` 以布尔值保存。按 Pacer 筛选时先用日期等可索引字段缩小结果，再过滤 `isPacerUsed`。[Dexie 可索引类型](https://dexie.org/docs/Indexable-Type)
+
 ---
 
 ### 1.2 表 1：`sessions`（单次阅读会话主表）
@@ -85,7 +87,9 @@ export interface ReadingSession {
 
 ### 1.3 表 2：`attentionSlices`（注意力时间轴游程切片表）
 
-为避免每读 1 秒就写一行记录导致数据库膨胀，采用 **游程合并（Run-Length Encoding, RLE）**：只要连续每秒状态未发生改变，就延长最后一条切片的 `endOffsetMs` 并累加 `wordsReadDelta`；仅在 `AttentionState` 切换时新建一条切片。
+为避免每读 1 秒就写一行记录导致数据库膨胀，采用 **游程合并（Run-Length Encoding, RLE）**。连续区间的状态相同时延长最后一条切片的 `endOffsetMs` 并累加 `wordsReadDelta`。状态切换或出现时间间隔时新建切片。
+
+`session-repo.appendOrMergeSlices` 在事务内按时间顺序追加。相邻同态区间合并，已覆盖的同态重试区间跳过，冲突重叠使整批回滚。
 
 ```typescript
 export interface AttentionSlice {
@@ -124,6 +128,8 @@ export interface DiagnosticEvent {
 
 每次 `SESSION_HEARTBEAT` / `SESSION_END` / `SESSION_SUBMIT_RATING` 更新会话后，由 `stats-repo.ts` 同步重算当日（`dateKey`）汇总行，使全屏看板加载 90 天成长曲线与热力图达到 `< 15ms` 瞬开体验。
 
+M1 提供 `recomputeDailyStat(dateKey)`，`REQ-003` 可在会话写入事务中调用。汇总排除 `elapsedMs < 5000 && readWords < 20` 的瞬时会话，按 `progressRatio >= 0.85` 统计读完篇数。`avgFocusRate` 以当日累计停留时长加权。当天没有有效会话时清理汇总行。`getTodaySummary` 复用同一聚合口径，另计算平均有效 WPM，日表保存 WPM 中位数。
+
 ```typescript
 export interface DailyStat {
   dateKey: string;                   // 主键 'YYYY-MM-DD'
@@ -149,12 +155,14 @@ export interface DailyStat {
 
 存储键统一收敛为两个顶层命名空间键：`fr_user_settings` 与 `fr_site_rules`。
 
+`settings-store.ts` 将已保存的有效字段合并到默认配置，变更通知订阅者。插件同源视图与后台通过 Web Locks 串行更新配置和规则，普通网页预览可读取默认配置。
+
 ### 2.1 `UserSettings`（键名：`fr_user_settings`）
 
 ```typescript
 export interface UserSettings {
   schemaVersion: 1;
-  theme: 'light' | 'warm-paper' | 'dark' | 'system';
+  theme: 'light' | 'warm-paper' | 'dark' | 'system'; // 默认 'light'
 
   // 阅读能力与目标基线
   baselineWpm: number;               // 默认 220

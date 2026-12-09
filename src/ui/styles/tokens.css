@@ -1,0 +1,72 @@
+:root,
+:host {
+  color-scheme: light;
+  --fr-bg-app: #f8fafc;
+  --fr-bg-surface: #ffffff;
+  --fr-bg-subtle: #f1f5f9;
+  --fr-border-default: #e2e8f0;
+  --fr-text-primary: #0f172a;
+  --fr-text-secondary: #475569;
+  --fr-text-muted: #94a3b8;
+  --fr-state-focused: #0d9488;
+  --fr-state-skimming: #0284c7;
+  --fr-state-stalled: #d97706;
+  --fr-state-distracted: #94a3b8;
+  --fr-state-focused-soft: #ccfbf1;
+  --fr-state-skimming-soft: #e0f2fe;
+  --fr-state-stalled-soft: #fef3c7;
+  --fr-state-distracted-soft: #f1f5f9;
+  --fr-accent-pacer: rgba(20, 184, 166, 0.14);
+  --fr-accent-strong: #0f766e;
+  --fr-accent-ink: #ffffff;
+  --fr-font-sans:
+    'Inter', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'HarmonyOS Sans SC',
+    'Microsoft YaHei', sans-serif;
+  --fr-font-mono: 'JetBrains Mono', 'SF Mono', Consolas, monospace;
+  --fr-radius-control: 6px;
+  --fr-radius-card: 12px;
+  --fr-radius-pill: 9999px;
+  --fr-hud-surface: rgba(255, 255, 255, 0.88);
+  --fr-hud-shadow: 0 4px 20px -2px rgba(15, 23, 42, 0.08);
+  --fr-motion-duration: 220ms;
+  --fr-motion-easing: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+[data-theme='warm-paper'] {
+  --fr-bg-app: #f7f4ee;
+  --fr-bg-surface: #fcfbf8;
+  --fr-bg-subtle: #efece4;
+  --fr-border-default: #e5e0d5;
+  --fr-text-primary: #1c1917;
+  --fr-text-secondary: #57534e;
+  --fr-text-muted: #a8a29e;
+}
+
+[data-theme='dark'] {
+  color-scheme: dark;
+  --fr-bg-app: #0b1120;
+  --fr-bg-surface: #111827;
+  --fr-bg-subtle: #1e293b;
+  --fr-border-default: #1f2937;
+  --fr-text-primary: #f1f5f9;
+  --fr-text-secondary: #94a3b8;
+  --fr-text-muted: #64748b;
+  --fr-state-focused: #14b8a6;
+  --fr-state-skimming: #38bdf8;
+  --fr-state-stalled: #f59e0b;
+  --fr-state-distracted: #64748b;
+  --fr-state-focused-soft: #123b37;
+  --fr-state-skimming-soft: #123047;
+  --fr-state-stalled-soft: #3b2c16;
+  --fr-state-distracted-soft: #263244;
+  --fr-accent-strong: #5eead4;
+  --fr-accent-ink: #0b1120;
+  --fr-hud-surface: rgba(17, 24, 39, 0.85);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root,
+  :host {
+    --fr-motion-duration: 0ms;
+  }
+}

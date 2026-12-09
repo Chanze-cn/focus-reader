@@ -1,0 +1,27 @@
+@import './tokens.css';
+
+:host {
+  pointer-events: none;
+}
+
+.fr-inpage-root {
+  font-family: var(--fr-font-sans);
+  color: var(--fr-text-primary);
+  line-height: 1.75;
+  text-align: left;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+:host([hidden]),
+.fr-inpage-root[hidden] {
+  display: none !important;
+}
+
+@media print {
+  :host {
+    display: none !important;
+  }
+}

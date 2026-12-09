@@ -16,6 +16,7 @@ max_lines_budget: 200
 ## 1. 工程命令与提交速查 `<!-- @ai-card: commands -->`
 - **技术栈**：`WXT (MV3)` + `React 19` + `TypeScript 5 (Strict)` + `Tailwind CSS` + `Dexie.js (IndexedDB)` + `Vitest` + `pnpm`
 - **四道交付必过门禁**：`pnpm typecheck && pnpm lint && pnpm test && pnpm build`（产出 `.output/chrome-mv3`）
+- **本地加载与分发**：`pnpm install` 后可用 `pnpm dev` 热更新或加载 `.output/chrome-mv3`。`pnpm zip` 生成 Chrome 压缩包。
 - **分支与提交格式**：分支 `feat/REQ-xxx-<slug>` | 提交 `<type>(<scope>): <subject> [REQ-xxx]`
   - 合法 `<scope>`：`scaffold | detector | tracker | hud | assist | pacer | popup | dashboard | storage | messaging | ui | docs`
 - **提示词模板入口**：任何任务不知道用什么提示词模板时，直查 [`docs/prompts/INDEX.md`](../prompts/INDEX.md)。
@@ -56,16 +57,17 @@ max_lines_budget: 200
 
 ## 4. 本地存储 Schema 速查 `<!-- @ai-card: storage -->`
 - **IndexedDB (`FocusReaderDB` v1 via Dexie — `src/storage/db.ts`)**：
-  - `sessions`: `'id, url, domain, status, startedAt, dateKey, isPacerUsed'`
+  - `sessions`: `'id, url, domain, status, startedAt, dateKey, isPacerUsed'`（按 Pacer 筛选时过滤布尔字段）
   - `attentionSlices`: `'++id, sessionId, [sessionId+startOffsetMs], state'` *(必须做连续同状态 RLE 游程合并！)*
   - `diagnosticEvents`: `'++id, sessionId, type, [sessionId+type]'` *(`type`: `'REGRESSION' | 'STALL' | 'TAB_SWITCH'`)*
   - `dailyStats`: `'dateKey'` *(主键 `'YYYY-MM-DD'`，核心流畅度指标：`regressionsPer1kWords` 每千字回读次数)*
 - **`chrome.storage.local` 键名（`src/storage/settings-store.ts`）**：
-  - `fr_user_settings` (`UserSettings`) | `fr_site_rules` (`SiteRule[]`, `policy`: `'FORCE_ALLOW' | 'BLOCK'`)
+  - `fr_user_settings` (`UserSettings`，默认 `theme: 'light'`) | `fr_site_rules` (`SiteRule[]`, `policy`: `'FORCE_ALLOW' | 'BLOCK'`)
 
 ---
 
 ## 5. 跨端消息总线速查 `<!-- @ai-card: messaging -->`
+- **M1 已注册的 Background 路由**：`PING`（`{ pong: true }`） · `OPEN_DASHBOARD`（复用且聚焦看板 Tab，返回 `tabId`） · `GET_TODAY_SUMMARY`（专注时长、字数、加权专注率、平均有效 WPM）。
 - **CS -> Background**：`SESSION_START` | `SESSION_HEARTBEAT` (每5s/切页/隐藏) | `SESSION_SUBMIT_RATING` | `SESSION_END` (过滤 `<5s && <20字` 闪退噪声) | `OPEN_DASHBOARD` (复用已有看板 Tab)
 - **Popup -> CS / Background**：`GET_ACTIVE_TAB_STATUS` (CS) | `MANUAL_TOGGLE_TRACKING` (CS) | `UPDATE_INPAGE_ASSIST` (CS) | `GET_TODAY_SUMMARY` (BG)
 
@@ -88,9 +90,11 @@ max_lines_budget: 200
 | 信号采集 & 注意力四态机 & 诊断 | `src/core/tracker/{signal-collector,attention-machine,diagnostics,wpm-calculator,session-controller}.ts` | `tests/core/tracker/*.test.ts` | `KB-03` §3-6, `REQ-003` |
 | Pacer 渐进配速调度算法 | `src/core/pacer/pacer-engine.ts` | `tests/core/pacer/pacer-engine.test.ts` | `KB-03` §6.3, `REQ-006` |
 | 看板趋势与耐力分桶统计纯函数 | `src/core/analytics/reading-insights.ts` | `tests/core/analytics/*.test.ts` | `REQ-007` |
-| Dexie 存储 / 配置 / JSON&CSV备份 | `src/storage/{db,settings-store,backup-service}.ts`, `src/storage/repositories/*` | `tests/storage/*.test.ts` | `KB-04`, `REQ-001`, `REQ-008` |
-| 跨端通信总线与 BG 路由 | `src/messaging/{bus,handlers}.ts`, `entrypoints/background.ts` | `tests/storage/*` | `KB-02` §3 |
+| Dexie v1 / 会话 / 按日汇总 | `src/storage/db.ts`, `src/storage/repositories/*` | `tests/storage/session-repo.test.ts` | `KB-04`, `REQ-001` |
+| 配置 / 站点规则 / JSON 与 CSV 备份 | `src/storage/{settings-store,backup-service}.ts` | `tests/storage/settings-store.test.ts` | `KB-04`, `REQ-001`, `REQ-008` |
+| 跨端通信总线与 BG 路由 | `src/messaging/{bus,handlers}.ts`, `entrypoints/background.ts` | `tests/storage/messaging.test.ts` | `KB-02` §3 |
+| 基础组件 / 三套主题 | `src/ui/primitives/*`, `src/ui/styles/*`, `src/hooks/use-dashboard-theme.ts` | `pnpm build` 与 Chromium 扩展验收 | `STD-04`, `REQ-001` |
 | 页面 Shadow HUD & 理解度自评 | `src/ui/hud/*`, `entrypoints/content.tsx` | `tests/ui/hud/*.test.tsx` | `STD-04` §5.1, `REQ-004` |
 | 高亮尺 & 排版净化 & Pacer 视图 | `src/ui/assist/*` | `tests/ui/assist/*.test.ts` | `STD-04` §5.2, `REQ-006` |
-| 360px Popup 控制台 | `src/ui/popup/*`, `entrypoints/popup/*` | `tests/ui/popup/*.test.tsx` | `STD-04` §5.3, `REQ-005` |
+| 360px Popup 控制台 | `src/ui/popup/*`, `entrypoints/popup/*` | `tests/ui/popup/App.test.tsx` | `STD-04` §5.3, `REQ-001`, `REQ-005` |
 | 全屏看板与设置中心 | `src/ui/dashboard/**`, `entrypoints/dashboard/*` | `tests/ui/dashboard/*.test.tsx` | `STD-04` §5.4, `REQ-007/008` |
