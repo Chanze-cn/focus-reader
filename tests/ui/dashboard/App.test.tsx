@@ -1,13 +1,18 @@
 // @vitest-environment jsdom
 
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '~~/entrypoints/dashboard/App';
 import { registerBackgroundHandlers } from '@/messaging/handlers';
 import { db } from '@/storage/db';
 import { getSessionDetail } from '@/storage/repositories/session-repo';
 import { getDailyStat, recomputeDailyStat } from '@/storage/repositories/stats-repo';
-import { getSettings } from '@/storage/settings-store';
+import {
+  DEFAULT_USER_SETTINGS,
+  getSettings,
+  getSiteRules,
+  updateSettings,
+} from '@/storage/settings-store';
 import { toDateKey } from '@/utils/date';
 import { attentionSlice, readingSession } from '../../fixtures/reading-records';
 
@@ -18,6 +23,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   cleanup();
+  vi.restoreAllMocks();
   await db.delete();
 });
 
@@ -38,7 +44,7 @@ async function seedSession(id: string): Promise<string> {
 }
 
 describe('dashboard entry point', () => {
-  it('should show onboarding, persist theme changes, and expose the settings slot', async () => {
+  it('should show onboarding, persist theme changes, and open reading preferences', async () => {
     render(<App />);
     expect(await screen.findByText('这个时段还没有阅读记录')).toBeDefined();
     const theme = screen.getByRole('combobox', { name: '主题' });
@@ -49,7 +55,68 @@ describe('dashboard entry point', () => {
     await waitFor(async () => expect((await getSettings()).theme).toBe('dark'));
     expect(document.documentElement.dataset.theme).toBe('dark');
     fireEvent.click(screen.getByRole('link', { name: '设置与数据备份' }));
-    expect(screen.getByText('设置与数据备份将在后续版本开放。')).toBeDefined();
+    expect(await screen.findByRole('heading', { name: '外观与页面浮条' })).toBeDefined();
+  });
+
+  it('should save settings from the settings shortcut and require confirmation before resetting', async () => {
+    window.history.replaceState(null, '', '/dashboard.html?tab=settings');
+    render(<App />);
+    const baseline = await screen.findByRole('spinbutton', { name: '个人基线阅读速度' });
+    fireEvent.change(baseline, { target: { value: '360' } });
+    fireEvent.blur(baseline);
+    await waitFor(async () => expect((await getSettings()).baselineWpm).toBe(360));
+    await updateSettings({ theme: 'warm-paper', rulerHeightPx: 84 });
+    await waitFor(() => {
+      expect(document.documentElement.dataset.theme).toBe('warm-paper');
+      expect(
+        (screen.getByRole('spinbutton', { name: '高亮尺高度' }) as HTMLInputElement).value,
+      ).toBe('84');
+    });
+
+    const confirmed = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const reset = screen.getByRole('button', { name: '恢复默认设置' });
+    fireEvent.click(reset);
+    expect((await getSettings()).baselineWpm).toBe(360);
+    confirmed.mockReturnValue(true);
+    fireEvent.click(reset);
+    expect(await screen.findByText('已恢复默认设置。')).toBeDefined();
+    await expect(getSettings()).resolves.toEqual(DEFAULT_USER_SETTINGS);
+  });
+
+  it('should validate, search, edit and delete rules from both lists', async () => {
+    window.history.replaceState(null, '', '/dashboard.html?tab=settings');
+    render(<App />);
+    const pattern = await screen.findByRole('textbox', { name: '域名或通配路径' });
+    await waitFor(() => expect((pattern as HTMLInputElement).disabled).toBe(false));
+    const add = screen.getByRole('button', { name: '添加规则' });
+    fireEvent.change(pattern, { target: { value: '  ' } });
+    fireEvent.click(add);
+    expect(await screen.findByText(/请输入有效的域名/)).toBeDefined();
+    await expect(getSiteRules()).resolves.toEqual([]);
+
+    const wildcard = '*.readthedocs.io/guide/*';
+    fireEvent.change(pattern, { target: { value: wildcard } });
+    fireEvent.click(add);
+    const edit = await screen.findByRole('button', { name: '编辑 ' + wildcard });
+    fireEvent.click(edit);
+    fireEvent.change(screen.getByRole('combobox', { name: '名单类型' }), {
+      target: { value: 'BLOCK' },
+    });
+    fireEvent.change(screen.getByRole('textbox', { name: '备注' }), {
+      target: { value: '暂时停用' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '保存修改' }));
+    await waitFor(async () =>
+      expect(await getSiteRules()).toMatchObject([
+        { pattern: wildcard, policy: 'BLOCK', note: '暂时停用' },
+      ]),
+    );
+    const search = screen.getByRole('searchbox', { name: '搜索规则' });
+    fireEvent.change(search, { target: { value: 'unmatched' } });
+    expect(screen.queryByText(wildcard)).toBeNull();
+    fireEvent.change(search, { target: { value: '暂时停用' } });
+    fireEvent.click(await screen.findByRole('button', { name: '删除 ' + wildcard }));
+    await waitFor(async () => expect(await getSiteRules()).toEqual([]));
   });
 
   it('should show trends, change range, and navigate to diagnostics with that range', async () => {

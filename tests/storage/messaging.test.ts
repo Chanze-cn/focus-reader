@@ -51,6 +51,11 @@ describe('message bus', () => {
     expect(chrome.windows.update).toHaveBeenLastCalledWith(1, { focused: true });
     await sendToBackground({ type: 'OPEN_DASHBOARD', payload: {} });
     expect(chrome.tabs.update).toHaveBeenLastCalledWith(1, { active: true });
+    await sendToBackground({ type: 'OPEN_DASHBOARD', payload: { route: 'settings' } });
+    expect(chrome.tabs.update).toHaveBeenLastCalledWith(1, {
+      url: extensionUrl + '?tab=settings',
+      active: true,
+    });
   });
 
   it('should reject malformed and unavailable requests without throwing at the caller', async () => {

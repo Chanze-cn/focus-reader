@@ -10,7 +10,6 @@ import {
 } from '@/ui/dashboard/DashboardLayout';
 import { DashboardPending } from '@/ui/dashboard/DashboardStatus';
 import { OverviewTab } from '@/ui/dashboard/OverviewTab';
-import { SettingsTab } from '@/ui/dashboard/SettingsTab';
 
 const DiagnosticsTab = lazy(() =>
   import('@/ui/dashboard/DiagnosticsTab').then(({ DiagnosticsTab }) => ({
@@ -21,10 +20,17 @@ const SessionsTab = lazy(() =>
   import('@/ui/dashboard/SessionsTab').then(({ SessionsTab }) => ({ default: SessionsTab })),
 );
 
+const SettingsAndBackupTab = lazy(() =>
+  import('@/ui/dashboard/settings/SettingsAndBackupTab').then(({ SettingsAndBackupTab }) => ({
+    default: SettingsAndBackupTab,
+  })),
+);
+
 function readLocation(): DashboardLocation {
   const search = new URLSearchParams(window.location.search);
   const sessionId = search.get('sessionId') || null;
-  const route = DASHBOARD_SECTIONS.find((section) => section.route === search.get('route'))?.route;
+  const requested = search.get('route') ?? search.get('tab');
+  const route = DASHBOARD_SECTIONS.find((section) => section.route === requested)?.route;
   const range =
     DASHBOARD_RANGES.find(({ value }) => String(value) === search.get('range'))?.value ?? 30;
   return { route: sessionId ? 'sessions' : (route ?? 'overview'), range, sessionId };
@@ -68,7 +74,7 @@ export function App(): ReactElement {
         pacerStepIncrementRatio={preferences.pacerStepIncrementRatio}
       />
     ),
-    settings: <SettingsTab />,
+    settings: <SettingsAndBackupTab settings={preferences.settings} ready={preferences.ready} />,
   };
 
   return (

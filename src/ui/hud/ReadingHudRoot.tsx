@@ -74,8 +74,13 @@ function ReadingHudSession({
   const [error, setError] = useState('');
   const prompted = useRef(false);
   const closePrompt = useCallback(() => setPrompt(null), []);
-  const [rulerHeightOverride, setRulerHeightOverride] = useState<number>();
-  const rulerHeightPx = rulerHeightOverride ?? settings.rulerHeightPx;
+  const [rulerHeightOverride, setRulerHeightOverride] = useState<{
+    heightPx: number;
+    defaultHeightPx: number;
+  }>();
+  const rulerOverridden = rulerHeightOverride?.defaultHeightPx === settings.rulerHeightPx;
+  if (rulerHeightOverride && !rulerOverridden) setRulerHeightOverride(undefined);
+  const rulerHeightPx = rulerOverridden ? rulerHeightOverride.heightPx : settings.rulerHeightPx;
   const { rootElement } = controller.article;
   const cleanTypographyActive =
     assist.cleanTypographyEnabled && !fullscreen && snapshot.status !== 'COMPLETED';
@@ -187,7 +192,12 @@ function ReadingHudSession({
                   {assist.rulerEnabled && (
                     <RulerHeightControl
                       heightPx={rulerHeightPx}
-                      onHeightChange={setRulerHeightOverride}
+                      onHeightChange={(heightPx) =>
+                        setRulerHeightOverride({
+                          heightPx,
+                          defaultHeightPx: settings.rulerHeightPx,
+                        })
+                      }
                     />
                   )}
                   {assist.pacerEnabled && (

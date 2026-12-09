@@ -70,6 +70,8 @@ max_lines_budget: 200
   - `fr_user_settings` (`UserSettings`，默认 `theme: 'light'`) | `fr_site_rules` (`SiteRule[]`, `policy`: `'FORCE_ALLOW' | 'BLOCK'`)
   - `hudSitePositions` 按 `hostname` 保存角落偏好，缺省使用 `hudDefaultPosition`。`showTopProgressBar` 控制顶部进度条。
   - `setSiteHostPolicy` 在写锁内更新纯主机名规则。`null` 移除该规则，保留路径、通配符和上级域名规则。
+  - `fr_history_reset_at` 在清空历史或覆盖还原时更新，为旧会话心跳和排队的基线更新提供检查时间。
+- **备份 V1**。`MERGE` 按会话 ID 去重并重算日表，`REPLACE` 恢复四张表、偏好与规则。CSV 使用 UTF-8 BOM。
 
 ---
 
@@ -101,7 +103,8 @@ max_lines_budget: 200
 | Pacer 渐进配速调度算法 | `src/core/pacer/pacer-engine.ts#buildPacerSchedule`、`PacerProgress` | `tests/core/pacer/pacer-engine.test.ts` | `KB-03` §6.3, `REQ-006` |
 | 看板趋势、耐力与 Pacer 对比 | `src/core/analytics/reading-insights.ts`、`src/storage/repositories/analytics-repo.ts` | `tests/core/analytics/reading-insights.test.ts`、`tests/storage/analytics-repo.test.ts` | `KB-03` §7、`KB-04` §1.6 |
 | Dexie v1 / 会话 / 按日汇总 | `src/storage/db.ts`, `src/storage/repositories/*` | `tests/storage/session-repo.test.ts` | `KB-04`, `REQ-001` |
-| 配置 / 站点规则 / JSON 与 CSV 备份 | `src/storage/{settings-store,backup-service}.ts` | `tests/storage/settings-store.test.ts` | `KB-04`, `REQ-001/005/008` |
+| 配置与站点规则 | `src/storage/settings-store.ts` | `tests/storage/settings-store.test.ts`、`tests/ui/dashboard/App.test.tsx` | `KB-04` §2、`REQ-008` |
+| 本地 JSON 还原与 CSV 导出 | `src/storage/{backup-service,backup-schema}.ts`、`src/storage/repositories/stats-repo.ts#rebuildAllDailyStats` | `tests/storage/backup-service.test.ts`、`tests/storage/tracking.test.ts` | `KB-04` §3、`REQ-008` |
 | 跨端通信总线与 BG 路由 | `src/messaging/{bus,handlers}.ts`, `entrypoints/background.ts` | `tests/storage/messaging.test.ts` | `KB-02` §3 |
 | 心跳恢复、诊断更新与原子落库 | `src/messaging/tracking-handlers.ts`、`src/storage/repositories/session-repo.ts#withSessionWrite` | `tests/storage/tracking.test.ts`、`tests/core/tracker/session-controller.test.ts` | `KB-02` §3、`KB-04` §1 |
 | 基础组件 / 三套主题 | `src/ui/primitives/*`, `src/ui/styles/*`, `src/hooks/use-dashboard-theme.ts` | `pnpm build` 与 Chromium 扩展验收 | `STD-04`, `REQ-001` |
@@ -110,4 +113,5 @@ max_lines_budget: 200
 | 阅读时长与字数格式化 | `src/utils/format.ts` | `tests/utils/format.test.ts` | `REQ-004` |
 | 高亮尺、排版净化与 Pacer 引导层 | `src/ui/assist/*`、`src/hooks/use-pacer-playback.ts` | `tests/ui/assist/*.test.ts`、Chromium 扩展验收 | `STD-04` §5.2, `REQ-006` |
 | 360px Popup 控制台与今日简报 | `src/ui/popup/*`, `src/hooks/use-popup-controller.ts`, `entrypoints/popup/*` | `tests/ui/popup/App.test.tsx`、`tests/storage/session-repo.test.ts` | `STD-04` §5.3, `KB-02` §3.2, `KB-04` §1.5, `REQ-005` |
-| 全屏看板、单篇时间轴与设置入口 | `entrypoints/dashboard/App.tsx`、`src/ui/dashboard/{DashboardLayout,AttentionTimelineBar,SettingsTab}.tsx` | `tests/ui/dashboard/*.test.tsx` | `KB-02` §3.2、`STD-04` §5.4、`REQ-007/008` |
+| 全屏看板与单篇时间轴 | `entrypoints/dashboard/App.tsx`、`src/ui/dashboard/{DashboardLayout,AttentionTimelineBar}.tsx` | `tests/ui/dashboard/*.test.tsx` | `KB-02` §3.2、`STD-04` §5.4、`REQ-007` |
+| 阅读偏好、站点规则与备份界面 | `src/ui/dashboard/settings/SettingsAndBackupTab.tsx`（`?tab=settings`） | `tests/ui/dashboard/App.test.tsx`、Chromium 扩展验收 | `KB-02` §3.2、`KB-04` §2–3、`REQ-008` |
