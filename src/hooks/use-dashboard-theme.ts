@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   DEFAULT_USER_SETTINGS,
   getSettings,
@@ -6,6 +6,7 @@ import {
   updateSettings,
 } from '@/storage/settings-store';
 import type { UserSettings } from '@/types/storage';
+import { useExtensionTheme } from './use-extension-theme';
 
 type Theme = UserSettings['theme'];
 
@@ -41,19 +42,7 @@ export function useDashboardTheme(): DashboardTheme {
     };
   }, []);
 
-  useLayoutEffect(() => {
-    if (theme !== 'system') {
-      document.documentElement.dataset.theme = theme;
-      return;
-    }
-    const preference = window.matchMedia('(prefers-color-scheme: dark)');
-    const apply = (): void => {
-      document.documentElement.dataset.theme = preference.matches ? 'dark' : 'light';
-    };
-    apply();
-    preference.addEventListener('change', apply);
-    return () => preference.removeEventListener('change', apply);
-  }, [theme]);
+  useExtensionTheme(theme);
 
   async function selectTheme(value: Theme): Promise<void> {
     setTheme(value);

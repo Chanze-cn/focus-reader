@@ -237,6 +237,7 @@ describe('daily stats repository', () => {
       avgFocusRate: 0.74,
       medianFocusedWpm: 175,
       medianEffectiveWpm: 140,
+      avgEffectiveWpm: 220,
       totalRegressions: 3,
       regressionsPer1kWords: 3_000 / 440,
       pacerSessionCount: 1,
@@ -249,6 +250,14 @@ describe('daily stats repository', () => {
       totalReadWords: 440,
       avgFocusRate: 0.74,
       avgEffectiveWpm: 220,
+    });
+
+    const { avgEffectiveWpm, ...legacyStat } = stat;
+    await db.dailyStats.put(legacyStat);
+    await expect(getTodaySummary(DATE_KEY)).resolves.toMatchObject({
+      totalFocusedMs: legacyStat.totalFocusedMs,
+      totalReadWords: legacyStat.totalReadWords,
+      avgEffectiveWpm,
     });
     await expect(recomputeDailyStat('2026-12-10')).resolves.toMatchObject({
       sessionCount: 1,

@@ -4,7 +4,9 @@ import {
   getSettings,
   getSiteRules,
   removeSiteRule,
+  setSiteHostPolicy,
   subscribeSettings,
+  subscribeSiteRules,
   updateHudSettings,
   updateSettings,
   upsertSiteRule,
@@ -127,5 +129,42 @@ describe('site rules store', () => {
     });
     await expect(getSiteRules()).resolves.toEqual([rule]);
     await expect(upsertSiteRule({ ...rule, pattern: ' ' })).rejects.toThrow('Invalid site rule');
+  });
+
+  it('should update equivalent host rules together and preserve inherited and path rules', async () => {
+    const hostRule: SiteRule = {
+      id: 'original',
+      pattern: 'Docs.Example.COM./',
+      policy: 'BLOCK',
+      createdAt: 1,
+      note: '旧规则',
+    };
+    const pathRule: SiteRule = { ...hostRule, id: 'guide', pattern: 'docs.example.com/guide' };
+    const parentRule: SiteRule = { ...hostRule, id: 'parent', pattern: 'example.com' };
+    await Promise.all([
+      upsertSiteRule(hostRule),
+      upsertSiteRule({ ...hostRule, id: 'duplicate', pattern: 'docs.example.com' }),
+      upsertSiteRule(pathRule),
+      upsertSiteRule(parentRule),
+    ]);
+
+    const notify = vi.fn();
+    const unsubscribe = subscribeSiteRules(notify);
+    await Promise.all([
+      setSiteHostPolicy('docs.example.com', 'FORCE_ALLOW'),
+      setSiteHostPolicy('other.example.com', 'BLOCK'),
+    ]);
+    const updated = await getSiteRules();
+    expect(updated).toEqual([
+      pathRule,
+      parentRule,
+      { ...hostRule, pattern: 'docs.example.com', policy: 'FORCE_ALLOW' },
+      expect.objectContaining({ pattern: 'other.example.com', policy: 'BLOCK' }),
+    ]);
+    expect(notify).toHaveBeenLastCalledWith(updated);
+    unsubscribe();
+    await setSiteHostPolicy('docs.example.com.', null);
+    await expect(getSiteRules()).resolves.toEqual([pathRule, parentRule, updated[3]]);
+    expect(notify).toHaveBeenCalledTimes(2);
   });
 });

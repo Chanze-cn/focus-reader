@@ -130,6 +130,7 @@ function createChromeMock() {
       sendMessage: vi.fn(async () => {
         throw new Error('Could not establish connection. Receiving end does not exist.');
       }),
+      reload: vi.fn(async () => undefined),
     },
     windows: { update: vi.fn(async () => undefined) },
   };
