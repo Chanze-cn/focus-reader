@@ -4,9 +4,11 @@ title: 初始化 WXT + React 工程脚手架、设计系统 Token、本地存储
 milestone: M1
 priority: P0
 status: READY
+zone: "ZONE-CONTRACT, ZONE-STORAGE-BUS"
 depends_on: []
 context_docs:
   - AGENTS.md
+  - docs/knowledge/00-AI-CHEATSHEET.md
   - docs/standards/01-git-workflow.md
   - docs/standards/02-directory-structure.md
   - docs/standards/03-coding-standards.md

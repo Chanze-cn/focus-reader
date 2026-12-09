@@ -4,9 +4,11 @@ title: 实现注意力四态状态机、回读与卡顿诊断引擎及跨端心�
 milestone: M2
 priority: P0
 status: READY
+zone: "ZONE-TRACKER, ZONE-STORAGE-BUS"
 depends_on: [REQ-002]
 context_docs:
   - AGENTS.md
+  - docs/knowledge/00-AI-CHEATSHEET.md
   - docs/standards/02-directory-structure.md
   - docs/standards/03-coding-standards.md
   - docs/knowledge/01-product-vision-and-glossary.md

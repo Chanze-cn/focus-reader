@@ -1,0 +1,96 @@
+---
+doc_id: KB-CHEATSHEET
+title: FocusReader AI 全局高密度速查表（Single-Page Context Anchor）
+status: ACTIVE
+last_updated: 2026-12-09
+ai_consumption_tier: L0-MANDATORY
+max_lines_budget: 200
+---
+
+# 00. FocusReader AI 全局高密度速查表（AI Cheat Sheet）
+
+> **AI 使用指南**：本表浓缩全仓 90% 高频核心契约。任何 Agent 进入仓库后**优先读取本表**建立全局记忆，再按文末路由表按需深潜具体章节，避免盲目全库 `grep` 浪费上下文窗口。
+
+---
+
+## 1. 工程命令与提交速查 `<!-- @ai-card: commands -->`
+- **技术栈**：`WXT (MV3)` + `React 19` + `TypeScript 5 (Strict)` + `Tailwind CSS` + `Dexie.js (IndexedDB)` + `Vitest` + `pnpm`
+- **四道交付必过门禁**：`pnpm typecheck && pnpm lint && pnpm test && pnpm build`（产出 `.output/chrome-mv3`）
+- **分支与提交格式**：分支 `feat/REQ-xxx-<slug>` | 提交 `<type>(<scope>): <subject> [REQ-xxx]`
+  - 合法 `<scope>`：`scaffold | detector | tracker | hud | assist | pacer | popup | dashboard | storage | messaging | ui | docs`
+- **提示词模板入口**：任何任务不知道用什么提示词模板时，直查 [`docs/prompts/INDEX.md`](../prompts/INDEX.md)。
+
+---
+
+## 2. 八大架构红线铁律 `<!-- @ai-card: iron-laws -->`
+1. **同源 IndexedDB 铁律**：**严禁** Content Script 直接调用 `window.indexedDB` / `Dexie`（会误写入宿主网站域名下）！Content Script 只能通过消息总线每 **5s** 发送 `SESSION_HEARTBEAT` 由同源 Background 统一写库；Popup 与 Dashboard 同属 `chrome-extension://` 可直读 `src/storage/*`。
+2. **Shadow DOM 绝对隔离**：页面内所有浮层（3px 进度条、HUD 胶囊、自评卡片、Reading Ruler、Pacer）**必须**用 WXT `createShadowRootUi` 挂载在独立 Shadow Root 内，全屏观影（`fullscreenElement`）与打印（`@media print`）自动隐藏。
+3. **可逆排版净化唯一例外**：仅「防串行排版净化」可在正文根节点加 `[data-fr-clean-typography="active"]`，关闭时必须 **100% 无痕还原 DOM**。
+4. **`src/core/` 纯洁性铁律**：`src/core/**` 纯领域算法层**严禁**导入 `react`、`src/ui/*` 或直接读写 `Dexie`，单测覆盖率 `>= 85%`。
+5. **零卡顿 `<1% CPU` 预算**：所有 `scroll/wheel/mousemove/keydown` 监听必须带 `{ passive: true }`；段落可见性用 `IntersectionObserver`（活跃视口带 `10% ~ 80%`）；状态机固定 **1000ms** 离散 Tick。
+6. **等宽防抖与防串行排版**：所有动态时长、百分比、WPM 数字强制加 `tabular-nums`；多行文本一律 `text-left`（**禁用** `text-justify`）。
+7. **温和清爽非惩罚配色**：遵循 `STD-04` 薄荷青清爽风，**禁用**刺眼警报红（`#FF0000`）标记分心或卡顿。
+8. **零隐私越界**：零外部网络请求；默认**不保存网页全文原文**（仅存标题、规范化 URL、域名、字数及卡顿段落前 48 字脱敏摘要）。
+
+---
+
+## 3. 核心指标公式与算法阈值速查 `<!-- @ai-card: formulas -->`
+
+| 指标 / 状态 | 标准字段名 | 精确公式与默认阈值常量（单一事实源：`KB-03`） |
+| :--- | :--- | :--- |
+| **混合计字单元** | `totalWords` (`WordUnit`) | `1 CJK字符 = 1` + `1 拉丁/数字词 = 1`；`<pre>` 代码块权重 `0.35`（单块折算上限 `120`） |
+| **自动激活门槛** | `isArticle` | `totalWords >= 300` && `linkDensity < 0.45` && `paragraphCount >= 3`（手动开启门槛 `>= 30`） |
+| **预估阅读耗时** | `estimatedDurationMs` | `(totalWords / baselineWpm) * 60000`（初始默认 `baselineWpm = 220`） |
+| **段落已读判定** | `readWords` / `progressRatio` | 段落处于 `10%~80%` 活跃视口且在 `FOCUSED\|SKIMMING` 累计停留 `>= 0.25 * expectedReadMs` |
+| **1. 失焦分心态** | `DISTRACTED` | `!isTabVisible` \|\| (`!isWindowFocused` >= `3000ms`) \|\| `idleMs > clamp(viewportExpectedMs*1.8, 30s, 75s)` |
+| **2. 快速扫读态** | `SKIMMING` | 非分心且近 3s 视口扫过瞬时字速 `> max(baselineWpm * 3.2, 650)` |
+| **3. 卡顿停滞态** | `STALLED` | 非分心且有微操作，同一主导段停留 `> max(expectedMs * 2.5, 20000ms)` 或 15s 内回读 `>= 2` 次 |
+| **4. 专注阅读态** | `FOCUSED` | 除上述三态外的平稳推进与合理屏内静读；**专注率** `focusRate = focusedMs / max(tabVisibleMs, 1)` |
+| **向上回读事件** | `REGRESSION` | 单次上滚 `>= 140px` 跨 `>= 1` 段且停留 `>= 1500ms`（排除 2s 内直滚页首 `< 100px`），冷却 `3000ms` |
+| **专注 / 原始字速** | `focusedWpm` / `rawWpm` | 门槛：`activeReadingMs >= 20000 && readWords >= 60`；`focusedWpm = round(focusedReadWords / (focusedMs/60000))` |
+| **有效阅读速度** | `effectiveWpm` (`ewpm`) | `round(focusedWpm * factor)`；理解度 1~5 星系数：`1->0.40, 2->0.60, 3->0.80, 4->0.95, 5->1.00` (`null->1.0`) |
+| **基线滑动更新** | `baselineWpm` | 近 10 篇有效会话（评过分则需 `>=3星`）`focusedWpm` 中位数：`round(0.7*old + 0.3*median)` |
+| **Pacer 训练配速** | `pacerTargetWpm` | 默认推荐 `round(baselineWpm * 1.08)`（`+8%`）；每步时长 `(segWords/targetWpm)*60000 + 句末停顿(250~400ms)` |
+
+---
+
+## 4. 本地存储 Schema 速查 `<!-- @ai-card: storage -->`
+- **IndexedDB (`FocusReaderDB` v1 via Dexie — `src/storage/db.ts`)**：
+  - `sessions`: `'id, url, domain, status, startedAt, dateKey, isPacerUsed'`
+  - `attentionSlices`: `'++id, sessionId, [sessionId+startOffsetMs], state'` *(必须做连续同状态 RLE 游程合并！)*
+  - `diagnosticEvents`: `'++id, sessionId, type, [sessionId+type]'` *(`type`: `'REGRESSION' | 'STALL' | 'TAB_SWITCH'`)*
+  - `dailyStats`: `'dateKey'` *(主键 `'YYYY-MM-DD'`，核心流畅度指标：`regressionsPer1kWords` 每千字回读次数)*
+- **`chrome.storage.local` 键名（`src/storage/settings-store.ts`）**：
+  - `fr_user_settings` (`UserSettings`) | `fr_site_rules` (`SiteRule[]`, `policy`: `'FORCE_ALLOW' | 'BLOCK'`)
+
+---
+
+## 5. 跨端消息总线速查 `<!-- @ai-card: messaging -->`
+- **CS -> Background**：`SESSION_START` | `SESSION_HEARTBEAT` (每5s/切页/隐藏) | `SESSION_SUBMIT_RATING` | `SESSION_END` (过滤 `<5s && <20字` 闪退噪声) | `OPEN_DASHBOARD` (复用已有看板 Tab)
+- **Popup -> CS / Background**：`GET_ACTIVE_TAB_STATUS` (CS) | `MANUAL_TOGGLE_TRACKING` (CS) | `UPDATE_INPAGE_ASSIST` (CS) | `GET_TODAY_SUMMARY` (BG)
+
+---
+
+## 6. 清爽 UI 设计 Token 速查 `<!-- @ai-card: ui-tokens -->`
+- **表面/文字 (Light | Warm-Paper | Dark)**：`--fr-bg-app` (`#F8FAFC` | `#F7F4EE` | `#0B1120`) · `--fr-bg-surface` (`#FFFFFF` | `#FCFBF8` | `#111827`) · `--fr-border-default` (`#E2E8F0` | `#E5E0D5` | `#1F2937`) · `--fr-text-primary` (`#0F172A` | `#1C1917` | `#F1F5F9`)
+- **四态语义色**：`FOCUSED` 薄荷青 `#0D9488 / #14B8A6` · `SKIMMING` 天蓝 `#0284C7 / #38BDF8` · `STALLED` 温和琥珀 `#D97706 / #F59E0B` · `DISTRACTED` 静谧灰 `#94A3B8`
+- **组件形态**：看板卡片 `rounded-xl` (`12px`) + `1px` 细边框**无阴影**；Popup 固定宽 `360px`；顶部进度条高 `3px`；胶囊 HUD 高 `32px` 毛玻璃 `rounded-full`。
+
+---
+
+## 7. 概念 -> 源码路径 -> 测试路径 -> 详版知识库路由表 `<!-- @ai-card: file-router -->`
+
+| 业务概念 / 改动目标 | 唯一源码归属路径 | 对应测试路径 | 必读详版文档 |
+| :--- | :--- | :--- | :--- |
+| 全局类型契约（冻结共享区） | `src/types/{domain,storage,messaging}.ts` | `pnpm typecheck` | `KB-01`, `KB-02`, `KB-04` |
+| 站点黑白名单匹配 | `src/core/site-rules/rule-matcher.ts` | `tests/core/site-rules/rule-matcher.test.ts` | `KB-04`, `REQ-002` |
+| 文章检测 & 中英混合计字 | `src/core/detector/{article-detector,content-extractor,word-counter}.ts` | `tests/core/detector/*.test.ts` | `KB-03` §1-2, `REQ-002` |
+| 信号采集 & 注意力四态机 & 诊断 | `src/core/tracker/{signal-collector,attention-machine,diagnostics,wpm-calculator,session-controller}.ts` | `tests/core/tracker/*.test.ts` | `KB-03` §3-6, `REQ-003` |
+| Pacer 渐进配速调度算法 | `src/core/pacer/pacer-engine.ts` | `tests/core/pacer/pacer-engine.test.ts` | `KB-03` §6.3, `REQ-006` |
+| 看板趋势与耐力分桶统计纯函数 | `src/core/analytics/reading-insights.ts` | `tests/core/analytics/*.test.ts` | `REQ-007` |
+| Dexie 存储 / 配置 / JSON&CSV备份 | `src/storage/{db,settings-store,backup-service}.ts`, `src/storage/repositories/*` | `tests/storage/*.test.ts` | `KB-04`, `REQ-001`, `REQ-008` |
+| 跨端通信总线与 BG 路由 | `src/messaging/{bus,handlers}.ts`, `entrypoints/background.ts` | `tests/storage/*` | `KB-02` §3 |
+| 页面 Shadow HUD & 理解度自评 | `src/ui/hud/*`, `entrypoints/content.tsx` | `tests/ui/hud/*.test.tsx` | `STD-04` §5.1, `REQ-004` |
+| 高亮尺 & 排版净化 & Pacer 视图 | `src/ui/assist/*` | `tests/ui/assist/*.test.ts` | `STD-04` §5.2, `REQ-006` |
+| 360px Popup 控制台 | `src/ui/popup/*`, `entrypoints/popup/*` | `tests/ui/popup/*.test.tsx` | `STD-04` §5.3, `REQ-005` |
+| 全屏看板与设置中心 | `src/ui/dashboard/**`, `entrypoints/dashboard/*` | `tests/ui/dashboard/*.test.tsx` | `STD-04` §5.4, `REQ-007/008` |

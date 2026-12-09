@@ -4,9 +4,11 @@ title: 实现 Shadow DOM 隔离的清爽页面阅读进度条 HUD 与读后理�
 milestone: M2
 priority: P0
 status: READY
+zone: ZONE-UI-INPAGE
 depends_on: [REQ-003]
 context_docs:
   - AGENTS.md
+  - docs/knowledge/00-AI-CHEATSHEET.md
   - docs/standards/02-directory-structure.md
   - docs/standards/03-coding-standards.md
   - docs/standards/04-ui-design-system.md

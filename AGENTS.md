@@ -1,7 +1,16 @@
 # AGENTS.md — FocusReader（清读）AI Agent 最高开发宪章
 
 > **适用对象**：所有参与本仓库开发、测试、重构与文档维护的 AI Coding Agents（包括但不限于 Antigravity、Claude Code、Cursor、Codex、Windsurf 等）及人类开发者。
-> **核心原则**：**规范先行（Spec-First） · 知识库单一事实源（SSOT） · 验收闭环（Verified Delivery）**。
+> **核心原则**：**规范先行（Spec-First） · 面向 AI 速查检索（AI-Native KB） · 多 Agent 写锁隔离 · 验收闭环（Verified Delivery）**。
+
+---
+
+## 0. AI 极速启动与提示词路由卡（AI Quick-Boot Card）
+
+**任何 Agent 进入本仓库执行任务时，必须首先建立以下三项全局定位**：
+1. **全局高密度速查表（必读 L0 上下文）**：[`docs/knowledge/00-AI-CHEATSHEET.md`](./docs/knowledge/00-AI-CHEATSHEET.md) —— 1 页浓缩全仓命令、8 大红线、全部核心算法公式阈值、4 张数据库表索引、消息字典、清爽 UI Token 与「业务概念 -> 源码路径 -> 单测路径」精确映射表。
+2. **工作场景 -> 标准提示词模板路由总表**：[`docs/prompts/INDEX.md`](./docs/prompts/INDEX.md) —— 归档了所有工作流（单需求开发、多 Agent 并行编排、子 Agent 角色派发、独立审查验收、新需求起草、Bug 修复、站点正文适配、UI 清爽走查、知识库漂移巡检）对应的标准提示词模板。**主控 Agent 向子 Agent 派发任务时必须套用其中的角色模板**。
+3. **多 Agent 并行拓扑与模块写锁边界**：[`docs/knowledge/05-multi-agent-topology.md`](./docs/knowledge/05-multi-agent-topology.md) —— 定义三级渐进式上下文加载协议、四大角色读写权限矩阵及 7 大代码分区（`ZONE-*`），确保多 Agent 并行开发零合并冲突。
 
 ---
 
@@ -27,12 +36,13 @@
 
 你 **必须严格按顺序执行以下 6 个阶段**，不得跳步：
 
-### Phase 1：上下文装载与前置校验（Context Loading）
-1. 完整阅读目标需求文档 `docs/requirements/REQ-xxx-*.md`。
-2. 检查需求文档顶部 YAML Frontmatter 中的：
+### Phase 1：三级渐进式上下文装载与前置校验（Context Loading）
+1. **加载 L0 全局速查表**：先读 [`docs/knowledge/00-AI-CHEATSHEET.md`](./docs/knowledge/00-AI-CHEATSHEET.md) 建立全局契约与代码路径锚点。
+2. **加载 L1 目标需求契约**：完整阅读目标需求文档 `docs/requirements/REQ-xxx-*.md`，检查顶部 YAML Frontmatter 中的：
    - `status`：确认不是 `DONE`（若已是 `DONE`，向用户确认是否需要重做或增量修改）。
    - `depends_on`：打开 `docs/requirements/REQ-INDEX.md`，确认所有前置依赖需求均已处于 `DONE` 状态。若前置未完成，**立即中止并明确告知用户需要先执行哪个 REQ**。
-   - `context_docs`：**逐一完整阅读**该字段列出的所有规范文档（`docs/standards/*`）与知识库文档（`docs/knowledge/*`）。
+   - `context_docs`：**逐一完整阅读**该字段列出的规范文档（`docs/standards/*`）与知识库专题章节（`docs/knowledge/*`）。
+3. **加载 L2 上游交接日志（按需）**：若依赖了前置 `REQ`，读取 `docs/knowledge/dev-logs/` 下对应上游日志顶部的 YAML `exported_entrypoints` 了解可复用 API。
 
 ### Phase 2：锁定需求状态（State Transition -> `IN_PROGRESS`）
 1. 将目标 `REQ-xxx-*.md` 中的 `status` 更新为 `IN_PROGRESS`，填写 `updated_at`。
@@ -53,11 +63,11 @@
 4. 构建验证：`pnpm build`（成功产出 `.output/chrome-mv3` 扩展包）
 5. 逐条核对目标 `REQ-xxx` 文档中的 **验收标准（Acceptance Criteria）**，将已验证通过的条目勾选为 `[x]`。
 
-### Phase 5：知识库回写与状态收口（Knowledge Writeback & `DONE`）
+### Phase 5：知识库、速查表回写与状态收口（Knowledge Writeback & `DONE`）
 按照 `docs/standards/05-knowledge-base-spec.md` 完成文档同步：
-1. 若本需求新增/变更了架构模块、数据字段或关键技术决策，同步更新 `docs/knowledge/` 下对应文档（重大架构变更需在 `docs/knowledge/adr/` 新增 ADR）。
-2. 在 `docs/knowledge/dev-logs/` 下创建本次需求的简明开发记录 `REQ-xxx-dev-log.md`（记录核心改动文件、关键实现细节、验证结果与遗留注意事项）。
-3. 将 `REQ-xxx-*.md` 与 `docs/requirements/REQ-INDEX.md` 的状态更新为 `DONE`。
+1. 若本需求新增/变更了架构模块、导出路径、数据字段或阈值常量，同步更新 `docs/knowledge/` 下对应专题文档，**并同步更新 [`docs/knowledge/00-AI-CHEATSHEET.md`](./docs/knowledge/00-AI-CHEATSHEET.md) 速查表**（重大架构变更需在 `docs/knowledge/adr/` 新增 ADR）。
+2. 在 `docs/knowledge/dev-logs/` 下创建带机器可读 YAML 头（`exported_entrypoints`）的开发记录 `REQ-xxx-dev-log.md`。
+3. 将 `REQ-xxx-*.md` 与 `docs/requirements/REQ-INDEX.md` 的状态更新为 `DONE`（注：若处于多 Agent 并行 Builder 子任务模式，遵照 `05-multi-agent-topology.md` 由主控或 Librarian 统一更新 `REQ-INDEX.md`）。
 
 ### Phase 6：规范化 Git 提交（Conventional Commit）
 按照 `docs/standards/01-git-workflow.md` 提交代码与文档变更：
@@ -77,16 +87,19 @@
 | S-05 | `docs/standards/05-knowledge-base-spec.md` | 知识库目录结构、ADR 规范、Agent 读写回填协议 | 查阅设计或完成开发回写文档时 |
 | S-06 | `docs/standards/06-requirement-driven-dev.md` | 需求文档生命周期、一句话提示词模板、拆分原则 | 新增/修改需求单或派发 Agent 任务时 |
 
-### 3.2 项目知识库（`docs/knowledge/`）
-| 编号 | 文档路径 | 核心内容 |
-| :--- | :--- | :--- |
-| K-00 | `docs/knowledge/INDEX.md` | 知识库总索引 |
-| K-01 | `docs/knowledge/01-product-vision-and-glossary.md` | 产品愿景、核心场景与统一领域术语表（WPM / EWPM / 回读 / 卡顿等） |
-| K-02 | `docs/knowledge/02-system-architecture.md` | MV3 四端协同架构图、消息总线协议、生命周期保活机制 |
-| K-03 | `docs/knowledge/03-attention-and-wpm-engine.md` | 正文识别、中英混合计字、注意力四态状态机、回读诊断与配速算法公式 |
-| K-04 | `docs/knowledge/04-data-model-and-storage.md` | IndexedDB（Dexie）表结构定义、`chrome.storage` Schema、导入导出格式 |
+### 3.2 面向 AI 的项目知识库（`docs/knowledge/`）
+| 编号 | 加载层级 | 文档路径 | 核心内容 |
+| :--- | :---: | :--- | :--- |
+| **KB-CS** | **L0 必读** | `docs/knowledge/00-AI-CHEATSHEET.md` | **AI 一页式全局高密度速查表**（命令、红线、公式阈值、表索引、Token、源码路由表） |
+| K-00 | L0 路由 | `docs/knowledge/INDEX.md` | 面向 AI 的任务意图检索路由总表与锚点字典 |
+| K-01 | L1 专题 | `docs/knowledge/01-product-vision-and-glossary.md` | 产品愿景、核心场景与统一领域术语表（WPM / EWPM / 回读 / 卡顿等） |
+| K-02 | L1 专题 | `docs/knowledge/02-system-architecture.md` | MV3 四端协同架构图、同源存储收口、消息总线协议、SPA 生命周期 |
+| K-03 | L1 专题 | `docs/knowledge/03-attention-and-wpm-engine.md` | 正文识别、中英混合计字、注意力四态状态机、回读诊断与配速算法公式 |
+| K-04 | L1 专题 | `docs/knowledge/04-data-model-and-storage.md` | IndexedDB（Dexie）表结构定义、`chrome.storage` Schema、导入导出格式 |
+| K-05 | L1 编排 | `docs/knowledge/05-multi-agent-topology.md` | **多 Agent 协同规范**：三级上下文加载、四角色权限矩阵、7 大模块并行写锁地图 |
 
-### 3.3 开发计划与需求仓库
+### 3.3 提示词归档中心、开发计划与需求仓库
+- **提示词归档与路由总表**：`docs/prompts/INDEX.md`（含 `01-人类派发指令`、`02-多Agent角色子任务模板`、`03-专项调试与巡检模板`）
 - **开发总路线图**：`docs/roadmap/DEVELOPMENT-PLAN.md`
 - **需求总索引表**：`docs/requirements/REQ-INDEX.md`
 - **需求标准模板**：`docs/requirements/REQ-TEMPLATE.md`

@@ -4,9 +4,11 @@ title: 实现内置全屏专注力复盘、阅读障碍诊断与长期阅读速�
 milestone: M4
 priority: P0
 status: READY
+zone: ZONE-UI-DASHBOARD
 depends_on: [REQ-003]
 context_docs:
   - AGENTS.md
+  - docs/knowledge/00-AI-CHEATSHEET.md
   - docs/standards/02-directory-structure.md
   - docs/standards/03-coding-standards.md
   - docs/standards/04-ui-design-system.md

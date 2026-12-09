@@ -43,26 +43,20 @@ stateDiagram-v2
 
 ---
 
-## 3. 用户「一句话驱动任何 Agent」标准提示词库
+## 3. 标准提示词归档中心（Centralized Prompt Playbook）
 
-无论你使用 **Antigravity、Claude Code、Cursor、Codex 还是 Windsurf**，只需将项目根目录 `/Users/zhengqingzhe/Documents/code/git/focus-reader` 作为工作区打开，然后直接复制以下任一标准提示词发送给 Agent 即可：
+项目所有面向人类派发与多 Agent 协作的标准提示词模板均已统一归档在 **[`docs/prompts/`](../prompts/INDEX.md)** 目录中，任何 Agent 进入项目均可按任务类型自动匹配模板：
 
-### 场景 A：指定执行某一个具体需求（最常用）
-> **提示词**：
-> `请阅读项目根目录的 AGENTS.md，并严格按其流程读取和执行 docs/requirements/REQ-001-project-scaffold.md 的开发任务。`
-*(只需把文件名替换为你想开发的 `REQ-002` ~ `REQ-008` 即可)*
-
-### 场景 B：让 Agent 自动按顺序领取下一个待开发需求
-> **提示词**：
-> `请阅读 AGENTS.md 与 docs/requirements/REQ-INDEX.md，自动找出当前第一个前置依赖已完成且状态为 READY 的需求文档，严格按规范完成开发、测试验证、知识库回写与 Git 提交。`
-
-### 场景 C：提出新想法，让 Agent 先按模板写标准需求单（不直接写代码）
-> **提示词**：
-> `我想新增一个需求：【在这里描述你的新想法】。请先阅读 AGENTS.md 与 docs/requirements/REQ-TEMPLATE.md，帮我在 docs/requirements/ 下创建对应的标准需求文档并登记到 REQ-INDEX.md（暂不写业务代码），有不确定的细节先向我确认。`
-
-### 场景 D：对已完成需求进行体验微调或修 Bug
-> **提示词**：
-> `请阅读 AGENTS.md 及 docs/requirements/REQ-004-inpage-reading-hud.md 与对应的 dev-log，针对以下问题进行优化修复并补齐单测与文档回写：【描述具体问题】。`
+- **提示词工作场景路由总表**：[`docs/prompts/INDEX.md`](../prompts/INDEX.md)（定义了 `W-01` ~ `W-11` 共 11 类工作场景与对应模板映射）
+- **人类日常派发指令库**：[`docs/prompts/01-user-command-templates.md`](../prompts/01-user-command-templates.md)
+  - `#CMD-AUTO-NEXT`：自动按顺序领取并开发下一个 `READY` 需求（最常用）
+  - `#CMD-SINGLE-REQ`：指定执行某一个具体 `REQ-xxx`
+  - `#CMD-MULTI-AGENT-WAVE`：启动多 Agent 并行波次编排（Orchestrator + 子 Agents）
+  - `#CMD-DRAFT-REQ`：提出新想法，按标准模板生成需求单（不写代码）
+  - `#CMD-VERIFY-ONLY`：独立 Agent 交叉质量审计与验收
+  - `#CMD-MILESTONE-RELEASE`：里程碑收官漂移巡检与打 Tag 发版
+- **多 Agent 四角色子任务派发模板**：[`docs/prompts/02-multi-agent-subtask-templates.md`](../prompts/02-multi-agent-subtask-templates.md)（`#TPL-ARCHITECT` / `#TPL-BUILDER` / `#TPL-VERIFIER` / `#TPL-LIBRARIAN`）
+- **专项调试与巡检提示词库**：[`docs/prompts/03-specialized-workflow-prompts.md`](../prompts/03-specialized-workflow-prompts.md)（`#TPL-BUGFIX` / `#TPL-SITE-ADAPT` / `#TPL-UI-POLISH` / `#TPL-DRIFT-AUDIT`）
 
 ---
 

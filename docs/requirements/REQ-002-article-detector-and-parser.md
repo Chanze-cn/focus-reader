@@ -4,9 +4,11 @@ title: 实现智能文章页检测、正文段落提取、中英混合计字与�
 milestone: M2
 priority: P0
 status: READY
+zone: ZONE-DETECTOR
 depends_on: [REQ-001]
 context_docs:
   - AGENTS.md
+  - docs/knowledge/00-AI-CHEATSHEET.md
   - docs/standards/02-directory-structure.md
   - docs/standards/03-coding-standards.md
   - docs/knowledge/01-product-vision-and-glossary.md

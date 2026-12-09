@@ -37,12 +37,13 @@ flowchart LR
 
 ---
 
-## 3. 一句话驱动 Agent 开发快捷指令清单（即拷即用）
+## 3. 一句话驱动 Agent 开发快捷指令清单（完整提示词库见 [`docs/prompts/INDEX.md`](../prompts/INDEX.md)）
 
-- **通用自动顺延指令（推荐每次开新对话直接发这一句）**：
+- **通用自动顺延指令（`#CMD-AUTO-NEXT`，推荐每次开新对话直接发这一句）**：
   ```text
-  请阅读 AGENTS.md 与 docs/requirements/REQ-INDEX.md，找出当前第一个前置依赖已完成且状态为 READY 的需求文档，严格按 AGENTS.md 的 6 阶段规范完成开发、测试验证、知识库回写与 Git 提交。
+  请先读取 AGENTS.md、docs/knowledge/00-AI-CHEATSHEET.md 与 docs/requirements/REQ-INDEX.md，自动找出当前第一个前置依赖全部为 DONE 且自身状态为 READY 的需求文档，严格按 AGENTS.md 的 6 阶段规范完成开发、自动化测试、知识库回写与 Git 提交。
   ```
+- **多 Agent 并行编排、子任务派发、独立审查、Bug 修复与知识库巡检模板**：统一查阅 [`docs/prompts/INDEX.md`](../prompts/INDEX.md)。
 
 - **指定单需求指令模板**：
   - 执行 `REQ-001`：`请阅读项目根目录的 AGENTS.md，并严格按其流程读取和执行 docs/requirements/REQ-001-project-scaffold.md 的开发任务。`

@@ -4,9 +4,11 @@ title: 实现阅读障碍视觉减负辅助（高亮尺、可逆排版净化）�
 milestone: M3
 priority: P1
 status: READY
+zone: ZONE-UI-INPAGE
 depends_on: [REQ-004]
 context_docs:
   - AGENTS.md
+  - docs/knowledge/00-AI-CHEATSHEET.md
   - docs/standards/02-directory-structure.md
   - docs/standards/03-coding-standards.md
   - docs/standards/04-ui-design-system.md

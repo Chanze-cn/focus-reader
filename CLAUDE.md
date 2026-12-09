@@ -1,13 +1,11 @@
 # CLAUDE.md
 
-本项目的最高开发宪章、架构约束、文档导航与单句需求驱动执行流程统一维护在根目录 [`AGENTS.md`](./AGENTS.md) 中。
+本项目的最高开发宪章、多 Agent 协同规范、AI 速查表与提示词路由统一维护在根目录 [`AGENTS.md`](./AGENTS.md) 中。
 
-在执行任何代码阅读、需求开发、重构或缺陷修复任务前，**请首先完整读取并严格遵守 [`AGENTS.md`](./AGENTS.md) 中的全部条款**。
+## AI 极速启动三步锚点（每次任务开始前必读）
 
-## 快捷执行指引
-
-当收到形如「执行 `REQ-xxx`」或「按文档开发 `docs/requirements/REQ-xxx-*.md`」的指令时：
-1. 先读 `AGENTS.md` 第 2 节「一句话驱动开发协议（Standard Agent Execution SOP）」。
-2. 打开 `docs/requirements/REQ-INDEX.md` 校验前置依赖。
-3. 读取对应 `REQ-xxx-*.md` 及其 `context_docs` 列出的规范与知识库文档。
-4. 完成编码、`pnpm typecheck && pnpm lint && pnpm test && pnpm build` 验证、知识库回写（`docs/knowledge/dev-logs/`）与状态更新，并按 `docs/standards/01-git-workflow.md` 提交代码。
+1. **读宪章**：完整读取 [`AGENTS.md`](./AGENTS.md)（掌握 6 阶段开发闭环与红线禁令）。
+2. **读全局速查表（L0 Context）**：读取 [`docs/knowledge/00-AI-CHEATSHEET.md`](./docs/knowledge/00-AI-CHEATSHEET.md)（1 页掌握所有命令、核心算法阈值、IndexedDB 表索引、清爽 UI Token 与「业务概念 -> 源码路径」映射表）。
+3. **查提示词与多 Agent 路由**：
+   - 需要知道当前工作使用哪个标准提示词模板（或需要派生子 Agent 协作）：查阅 [`docs/prompts/INDEX.md`](./docs/prompts/INDEX.md)。
+   - 处于多 Agent 并行编排模式：严格遵守 [`docs/knowledge/05-multi-agent-topology.md`](./docs/knowledge/05-multi-agent-topology.md) 的模块独占写锁边界（`ZONE-*`）。

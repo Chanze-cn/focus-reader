@@ -4,13 +4,14 @@ title: "[简明动宾短语描述本需求，例如：实现页面内轻量阅�
 milestone: M1           # M1 | M2 | M3 | M4 | M5
 priority: P0            # P0 (核心必做) | P1 (重要增强) | P2 (体验优化)
 status: DRAFT           # DRAFT | READY | IN_PROGRESS | BLOCKED | DONE
+zone: ZONE-XXX          # 对应 docs/knowledge/05-multi-agent-topology.md 的模块写锁分区
 depends_on: []          # 前置必须处于 DONE 的需求 ID 列表，例如 [REQ-001, REQ-002]
-context_docs:           # Agent 开发前必须逐一完整阅读的规范与知识库路径
+context_docs:           # Agent 开发前按三级渐进协议必读的文档路径
   - AGENTS.md
+  - docs/knowledge/00-AI-CHEATSHEET.md
   - docs/standards/02-directory-structure.md
   - docs/standards/03-coding-standards.md
   - docs/standards/04-ui-design-system.md
-  - docs/knowledge/01-product-vision-and-glossary.md
 created_at: YYYY-MM-DD
 updated_at: YYYY-MM-DD
 ---
@@ -72,7 +73,7 @@ updated_at: YYYY-MM-DD
 ---
 
 ## 8. Agent 交付收口检查单（Delivery & Writeback Checklist）
-- [ ] 已核对代码中的数据结构与 `docs/knowledge/` 完全一致（如有必要补充已同步更新知识库）。
-- [ ] 已在 `docs/knowledge/dev-logs/REQ-XXX-dev-log.md` 写入本次开发交接日志。
-- [ ] 已将本文档顶部 `status` 及 `docs/requirements/REQ-INDEX.md` 中对应状态更新为 `DONE`。
+- [ ] 已核对代码中的数据结构与 `docs/knowledge/` 及 `00-AI-CHEATSHEET.md` 完全一致（如有新增契约/路径已同步更新知识库与速查表）。
+- [ ] 已在 `docs/knowledge/dev-logs/REQ-XXX-dev-log.md` 写入带标准 YAML `exported_entrypoints` 头部的交接日志。
+- [ ] 已将本文档顶部 `status` 及 `docs/requirements/REQ-INDEX.md` 中对应状态更新为 `DONE`（多 Agent 并行子任务模式下由主控/Librarian 统一更新总表）。
 - [ ] 已按 `docs/standards/01-git-workflow.md` 完成规范化 Git Commit（携带 `[REQ-XXX]`）。

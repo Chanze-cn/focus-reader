@@ -16,24 +16,21 @@
 
 ---
 
-## 2. 一句话驱动任何 AI Agent 执行开发
+## 2. 提示词归档中心与一句话驱动开发
 
-本仓库已建立完整的 **规范先行（Spec-First）工程体系**。无论你使用 **Antigravity、Claude Code、Cursor、Codex 还是 Windsurf**，只需打开本项目根目录，直接复制以下一句话发送给 Agent 即可启动自动化开发：
+项目所有人类启动指令与多 Agent 协作模板均已归档在 **[`docs/prompts/`](./docs/prompts/INDEX.md)** 中，任何 Agent 进仓查阅 [`docs/prompts/INDEX.md`](./docs/prompts/INDEX.md) 即可匹配每一类研发工作对应的标准提示词模板：
 
-### 方式一：让 Agent 自动按拓扑顺序领取下一个待开发需求（推荐）
+### 最常用启动指令（`#CMD-AUTO-NEXT`：自动按拓扑顺序推进下一个需求）
 ```text
-请阅读 AGENTS.md 与 docs/requirements/REQ-INDEX.md，找出当前第一个前置依赖已完成且状态为 READY 的需求文档，严格按 AGENTS.md 的 6 阶段规范完成开发、测试验证、知识库回写与 Git 提交。
+请先读取 AGENTS.md、docs/knowledge/00-AI-CHEATSHEET.md 与 docs/requirements/REQ-INDEX.md，自动找出当前第一个前置依赖全部为 DONE 且自身状态为 READY 的需求文档，严格按 AGENTS.md 的 6 阶段规范完成开发、自动化测试、知识库回写与 Git 提交。
 ```
 
-### 方式二：指定执行某一份具体需求文档
+### 多 Agent 并行开发编排指令（`#CMD-MULTI-AGENT-WAVE`：适合 `REQ-003` 完成后三路并行）
 ```text
-请阅读项目根目录的 AGENTS.md，并严格按其流程读取和执行 docs/requirements/REQ-001-project-scaffold.md 的开发任务。
+请以主控编排者（Orchestrator）身份运行：先读取 AGENTS.md、docs/knowledge/00-AI-CHEATSHEET.md、docs/knowledge/05-multi-agent-topology.md 与 docs/prompts/02-multi-agent-subtask-templates.md，检查 REQ-INDEX.md 中已解锁且互不冲突的 READY 需求，按模块写锁边界并行派发 Builder 子 Agent 开发、派发 Verifier 独立验收，最后统一汇总更新 REQ-INDEX.md 与速查表并完成提交。
 ```
 
-### 方式三：有新想法时，让 Agent 先按标准模板写需求单
-```text
-我想新增一个需求：【在此描述你的新想法】。请先阅读 AGENTS.md 与 docs/requirements/REQ-TEMPLATE.md，帮我在 docs/requirements/ 下创建对应的标准需求文档并登记到 REQ-INDEX.md（暂不写业务代码），有不确定的细节先向我确认。
-```
+*(更多指令如指定单需求 `#CMD-SINGLE-REQ`、新想法立项 `#CMD-DRAFT-REQ`、独立审查 `#TPL-VERIFIER`、Bug 修复 `#TPL-BUGFIX`、特殊站点适配 `#TPL-SITE-ADAPT`、UI 走查 `#TPL-UI-POLISH`、知识库漂移巡检 `#TPL-DRIFT-AUDIT` 均归档于 [`docs/prompts/`](./docs/prompts/INDEX.md))*
 
 ---
 
@@ -44,6 +41,12 @@ focus-reader/
 ├── AGENTS.md                                      # AI Agent 最高执行宪章（6 阶段闭环协议与红线禁令）
 ├── CLAUDE.md                                      # Claude Code 兼容入口指引
 └── docs/
+    ├── prompts/                                   # 【零、提示词归档中心与多 Agent 模板库】
+    │   ├── INDEX.md                               # 全局 11 类工作场景 -> 角色 -> 标准提示词路由总表
+    │   ├── 01-user-command-templates.md           # 人类开发者日常一句话派发指令合集
+    │   ├── 02-multi-agent-subtask-templates.md    # 多 Agent 四角色（规划/构建/验收/知识维护）子任务派发模板
+    │   └── 03-specialized-workflow-prompts.md     # Bug 修复、站点适配、清爽 UI 走查与知识库漂移巡检模板
+    │
     ├── standards/                                 # 【一、六大工程与设计标准规范】
     │   ├── 01-git-workflow.md                     # Git 分支策略、Conventional Commits 与版本号规范
     │   ├── 02-directory-structure.md              # WXT + React 目录结构、命名规范与单向分层依赖铁律
@@ -52,14 +55,16 @@ focus-reader/
     │   ├── 05-knowledge-base-spec.md              # 项目知识库维护、ADR 机制与 Agent 读写回填协议
     │   └── 06-requirement-driven-dev.md           # 需求生命周期状态机与单句提示词派发标准
     │
-    ├── knowledge/                                 # 【二、项目知识库（单一事实源 SSOT）】
-    │   ├── INDEX.md                               # 知识库总索引
-    │   ├── 01-product-vision-and-glossary.md      # 产品愿景与全局统一术语表（WPM / EWPM / 回读 / 卡顿定义）
-    │   ├── 02-system-architecture.md              # MV3 四端协同架构、同源存储收口与跨端消息总线字典
-    │   ├── 03-attention-and-wpm-engine.md         # 文章提取、中英计字、注意力四态状态机与配速算法数学模型
-    │   ├── 04-data-model-and-storage.md           # Dexie (IndexedDB) 表结构、chrome.storage 配置与备份 Schema
-    │   ├── adr/                                   # 架构决策记录（ADR-000 模板、ADR-001 纯本地 WXT 技术选型）
-    │   └── dev-logs/                              # 每次 REQ 交付后的 Agent 开发交接日志目录
+    ├── knowledge/                                 # 【二、面向 AI 的三级渐进式项目知识库（SSOT）】
+    │   ├── 00-AI-CHEATSHEET.md                    # [L0 必读] AI 一页式全局高密度速查表（命令/红线/公式/表索引/Token/文件路由）
+    │   ├── INDEX.md                               # [L0 路由] 任务意图 -> 最小必读切片路由器与 Grep 锚点字典
+    │   ├── 01-product-vision-and-glossary.md      # [L1 专题] 产品愿景与全局统一术语表（WPM / EWPM / 回读 / 卡顿定义）
+    │   ├── 02-system-architecture.md              # [L1 专题] MV3 四端协同架构、同源存储收口与跨端消息总线字典
+    │   ├── 03-attention-and-wpm-engine.md         # [L1 专题] 文章提取、中英计字、注意力四态状态机与配速算法数学模型
+    │   ├── 04-data-model-and-storage.md           # [L1 专题] Dexie (IndexedDB) 表结构、chrome.storage 配置与备份 Schema
+    │   ├── 05-multi-agent-topology.md             # [L1 编排] 多 Agent 三级加载、四角色权限矩阵与 7 大模块并行写锁地图
+    │   ├── adr/                                   # [L2 深潜] 架构决策记录（ADR-000 模板、ADR-001 纯本地 WXT 技术选型）
+    │   └── dev-logs/                              # [L2 交接] 带机器友好 YAML 导出接口头的 Agent 开发交接日志目录
     │
     ├── roadmap/                                   # 【三、整体开发计划】
     │   └── DEVELOPMENT-PLAN.md                    # M1 ~ M5 五阶段里程碑路线图、并行策略与风险化解方案
