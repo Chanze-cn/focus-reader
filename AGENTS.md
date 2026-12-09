@@ -36,24 +36,29 @@
 
 你 **必须严格按顺序执行以下 6 个阶段**，不得跳步：
 
-### Phase 1：三级渐进式上下文装载与前置校验（Context Loading）
+### Phase 1：三级渐进式上下文装载与并行防撞车校验（Context & Parallel Lock Check）
 1. **加载 L0 全局速查表**：先读 [`docs/knowledge/00-AI-CHEATSHEET.md`](./docs/knowledge/00-AI-CHEATSHEET.md) 建立全局契约与代码路径锚点。
-2. **加载 L1 目标需求契约**：完整阅读目标需求文档 `docs/requirements/REQ-xxx-*.md`，检查顶部 YAML Frontmatter 中的：
-   - `status`：确认不是 `DONE`（若已是 `DONE`，向用户确认是否需要重做或增量修改）。
-   - `depends_on`：打开 `docs/requirements/REQ-INDEX.md`，确认所有前置依赖需求均已处于 `DONE` 状态。若前置未完成，**立即中止并明确告知用户需要先执行哪个 REQ**。
-   - `context_docs`：**逐一完整阅读**该字段列出的规范文档（`docs/standards/*`）与知识库专题章节（`docs/knowledge/*`）。
-3. **加载 L2 上游交接日志（按需）**：若依赖了前置 `REQ`，读取 `docs/knowledge/dev-logs/` 下对应上游日志顶部的 YAML `exported_entrypoints` 了解可复用 API。
+2. **并行占锁扫描（防多会话撞车）**：执行 `git worktree list` 与 `git branch --list "feat/REQ-*"`，查看当前有哪些需求正在被其他并行会话开发：
+   - 若用户让你“自动认领下一个 READY 需求”，在 `REQ-INDEX.md` 中挑选 `depends_on` 全部为 `DONE` 且 `status: READY` 的需求时，**必须自动跳过已存在活跃 worktree / `feat/REQ-*` 分支的需求**，且**跳过与在途活跃任务存在相同写锁分区（`zone`）重叠的需求**！
+   - 若用户指定了某个具体 `REQ-xxx`，校验其 `depends_on` 均已 `DONE` 且无其他 worktree 正在重复改同一个 `REQ-xxx`。
+3. **加载 L1 目标需求契约与 L2 上游交接日志**：完整阅读目标 `docs/requirements/REQ-xxx-*.md` 及其 `context_docs` 列出的规范与知识库文档；按需读取上游 `docs/knowledge/dev-logs/REQ-*-dev-log.md` 前 25 行 YAML `exported_entrypoints`。
 
-### Phase 2：校验 `main` 基线、创建特性分支与锁定状态（Branch from `main` & `IN_PROGRESS`）
-1. **强制校验 `main` 基线（严禁分支套娃）**：
-   - 运行 `git branch --show-current` 与 `git status`。
-   - 若当前不在 `main` 分支（例如停留在未合并的旧 `feat/*` 分支），**严禁直接基于旧特性分支拉取新分支**！若旧分支已完成且无冲突，须先确认或向用户报告合入 `main`；所有新需求分支**必须显式以 `main` 为唯一起始基线**：
+### Phase 2：创建隔离 Git Worktree 工作树（严禁在主目录切换分支！）
+> **核心铁律**：可能有多个会话/Agent 正在同时并行开发其他需求，因此**主仓库根目录（`<MAIN_REPO>`，即 `git worktree list` 第一行路径）必须永远停留在 `main` 分支，严禁在主仓库根目录执行 `git checkout/switch` 切换分支！**
+
+1. **创建或校验独立 Worktree（始终以 `main` 为唯一基线，严禁从其他 `feat/*` 套娃切出）**：
+   - **情况 A（当前 `pwd -P` 位于主仓库根目录 `<MAIN_REPO>`）**：在 `.worktrees/` 下新建物理隔离工作树，此后所有文件读写、依赖安装与测试构建**一律在该 Worktree 目录内执行**：
      ```bash
-     git checkout main
-     git checkout -b feat/REQ-xxx-<short-slug> main
+     git worktree add -b feat/REQ-xxx-<short-slug> .worktrees/REQ-xxx-<short-slug> main
+     cd .worktrees/REQ-xxx-<short-slug>
+     pnpm install --frozen-lockfile --prefer-offline
      ```
-2. 将目标 `REQ-xxx-*.md` 中的 `status` 更新为 `IN_PROGRESS`，填写 `updated_at`。
-3. 同步更新 `docs/requirements/REQ-INDEX.md` 中对应行的状态为 `IN_PROGRESS`（多 Agent 并行 Builder 子任务跳过总表修改，由主控统一维护）。
+   - **情况 B（宿主工具如 Codex Worktree / Antigravity 已自动将你置于外部独立 Worktree，即 `pwd -P != <MAIN_REPO>`）**：直接在当前隔离 Worktree 内以 `main` 为基线切出特性分支：
+     ```bash
+     git checkout -B feat/REQ-xxx-<short-slug> main
+     pnpm install --frozen-lockfile --prefer-offline
+     ```
+2. **在当前隔离 Worktree 内**将目标 `REQ-xxx-*.md`（及单任务模式下的 `REQ-INDEX.md`）状态更新为 `IN_PROGRESS`（严禁去污染主目录 `<MAIN_REPO>` 的未提交工作区）。
 
 ### Phase 3：契约驱动实现（Spec-Driven Implementation）
 1. **目录与分层铁律**：严格遵守 `docs/standards/02-directory-structure.md`。核心算法与状态机必须放在 `src/core/` 纯 TypeScript 层，禁止与 React 组件耦合。
@@ -75,25 +80,23 @@
 2. 在 `docs/knowledge/dev-logs/` 下创建带机器可读 YAML 头（`exported_entrypoints`）的开发记录 `REQ-xxx-dev-log.md`。
 3. 将 `REQ-xxx-*.md` 与 `docs/requirements/REQ-INDEX.md` 的状态更新为 `DONE`（注：若处于多 Agent 并行 Builder 子任务模式，遵照 `05-multi-agent-topology.md` 由主控或 Librarian 统一更新 `REQ-INDEX.md`）。
 
-### Phase 6：规范化提交、合入 `main`、清理分支并推送 GitHub（Commit, Merge, Cleanup & Push）
-严格按照 `docs/standards/01-git-workflow.md` 第 1.1 节执行完整收口，**不得将仓库遗留在 `feat/*` 分支上结束任务**：
-1. **在特性分支提交**：
+### Phase 6：Worktree 内提交、变基追平、合入主目录 `main`、清理 Worktree 并推送 GitHub
+严格按照 `docs/standards/01-git-workflow.md` 第 1.1 节执行完整收口：
+1. **在当前隔离 Worktree 内完成提交并追平最新 `main`**（优雅消解并行期间其他已合流任务对 `REQ-INDEX.md` / 速查表的更新）：
    ```bash
    git add .
    git commit -m "feat(<scope>): <subject> [REQ-xxx]"
+   git rebase main
+   pnpm typecheck && pnpm test
    ```
-2. **切回 `main` 并 `--no-ff` 合入主干**（单 Agent 标准模式必做；仅当处于多 Agent 并行 Builder 子任务时交由主控统一合并）：
+2. **合入主仓库根目录 `<MAIN_REPO>` 的 `main` 并推送至 GitHub**（多 Agent 主控编排下的 Builder 子任务仅做到上一步汇报主控，由主控统一合并）：
    ```bash
-   git checkout main
-   git merge --no-ff feat/REQ-xxx-<short-slug> -m "merge(main): integrate feat/REQ-xxx-<short-slug> [REQ-xxx]"
+   git -C "<MAIN_REPO>" merge --no-ff feat/REQ-xxx-<short-slug> -m "merge(main): integrate feat/REQ-xxx-<short-slug> [REQ-xxx]"
+   git -C "<MAIN_REPO>" push origin main
    ```
-3. **删除临时特性分支、推送到 GitHub 远端并校验归位**：
-   ```bash
-   git branch -d feat/REQ-xxx-<short-slug>
-   git push origin main        # 同步推送至 GitHub 开源仓库（沙箱受限时申请网络权限推送）
-   git branch --show-current   # 必须输出 main
-   git status                  # 必须为 working tree clean
-   ```
+3. **卸载清理临时 Worktree 与已合并分支**：
+   - 若为自建 `.worktrees/REQ-xxx-<short-slug>`：`cd "<MAIN_REPO>" && git worktree remove .worktrees/REQ-xxx-<short-slug> && git branch -d feat/REQ-xxx-<short-slug> && git worktree prune`
+   - 若为宿主工具外部托管 Worktree（如 `.codex/worktrees/...`）：`git checkout --detach && git -C "<MAIN_REPO>" branch -d feat/REQ-xxx-<short-slug>`
 
 ---
 
@@ -134,4 +137,4 @@
 2. **禁止污染宿主页面**：Content Script 严禁向宿主页面注入全局未隔离的 CSS reset（如全局 `*`、`body` 不可逆样式修改）；所有插件浮层必须在 Shadow DOM 内渲染。
 3. **禁止隐私越界**：所有阅读行为与统计数据 100% 存储于用户本地浏览器，严禁任何未经声明的外部网络上报；默认不保存网页完整正文原文（仅保存标题、URL、域名、字数与段落级统计特征）。
 4. **禁止伪造验收状态**：若某项测试失败或环境受限无法验证，必须如实报告并将状态保持在 `IN_PROGRESS` 或标记 `BLOCKED`，严禁直接勾选 `[x]` 并标记 `DONE`。
-5. **禁止分支套娃与悬空不合 `main`**：严禁在非 `main` 分支（如上一个 `feat/REQ-*`）上继续拉新分支；单 Agent 开发完成并通过验证后，必须合并回 `main` 并删除临时 `feat/` 分支，严禁结束任务时将 `HEAD` 遗留在特性分支上。
+5. **禁止在主目录切分支、禁止分支套娃、禁止悬空不合 `main`**：严禁在主仓库根目录（`<MAIN_REPO>`）执行 `git checkout/switch` 切换分支（所有开发一律使用独立 `git worktree`）；严禁从非 `main` 分支套娃切出新分支；验证通过后必须变基追平并合入 `<MAIN_REPO>` 的 `main`、推送 `origin main` 且清理临时 worktree 与分支。

@@ -39,9 +39,12 @@ flowchart LR
 
 ## 3. 一句话驱动 Agent 开发快捷指令清单（完整提示词库见 [`docs/prompts/INDEX.md`](../prompts/INDEX.md)）
 
-- **通用自动顺延指令（`#CMD-AUTO-NEXT`，推荐每次开新对话直接发这一句）**：
+- **通用自动防撞车顺延指令（`#CMD-AUTO-NEXT`，支持单会话顺延或多会话同时粘贴并发，自动启用独立 Worktree）**：
   ```text
-  请先读取 AGENTS.md、docs/knowledge/00-AI-CHEATSHEET.md 与 docs/requirements/REQ-INDEX.md，自动找出当前第一个前置依赖全部为 DONE 且自身状态为 READY 的需求文档，严格按 AGENTS.md 的 6 阶段规范完成开发、自动化测试、知识库回写与 Git 提交。
+  请先读取 AGENTS.md、docs/knowledge/00-AI-CHEATSHEET.md、docs/knowledge/05-multi-agent-topology.md 与 docs/requirements/REQ-INDEX.md：
+  1. 运行 `git worktree list` 与 `git branch --list "feat/REQ-*"` 检查当前在途并行任务，自动找出第一个「前置依赖全部为 DONE + 状态为 READY + 无活跃分支/worktree 占用 + 与在途任务无 zone 写锁冲突」的需求文档；
+  2. 严禁在主仓库根目录切换分支！必须严格按 AGENTS.md Phase 2 基于最新 main 创建（或复用宿主已分配的）独立 git worktree 隔离工作区进行开发、测试门禁验证与知识库回写；
+  3. 验证全绿提交后，按 Phase 6 在独立 worktree 内先 `git rebase main` 追平最新主干并复验，再 `--no-ff` 合并进主仓库 main、推送至 GitHub (origin main)，最后卸载清理临时 worktree 与已合并分支。
   ```
 - **多 Agent 并行编排、子任务派发、独立审查、Bug 修复与知识库巡检模板**：统一查阅 [`docs/prompts/INDEX.md`](../prompts/INDEX.md)。
 

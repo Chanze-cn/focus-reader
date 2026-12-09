@@ -19,9 +19,9 @@ ai_consumption_tier: L0-ROUTER
 
 | 工作场景分类 | 触发主体 | 适用工作任务 | 目标执行角色 | 标准模板所在位置与锚点 |
 | :--- | :--- | :--- | :--- | :--- |
-| **W-01 顺序自动推进开发** | 人类 -> 单 Agent | 自动查找下一个 `READY` 需求并走完开发全流程 | `Builder`（全栈执行） | [`01-user-command-templates.md`](./01-user-command-templates.md) `#CMD-AUTO-NEXT` |
-| **W-02 指定单需求开发** | 人类 -> 单 Agent | 明确指定开发某一份 `REQ-xxx-*.md` | `Builder`（全栈执行） | [`01-user-command-templates.md`](./01-user-command-templates.md) `#CMD-SINGLE-REQ` |
-| **W-03 多 Agent 并行开发编排** | 人类 -> 主控 Agent | 启动多子 Agent（如同时并行开发 `REQ-004/005/007`） | `Orchestrator` -> 多 `Builder` + `Verifier` | [`01-user-command-templates.md`](./01-user-command-templates.md) `#CMD-MULTI-AGENT-WAVE` |
+| **W-01 自动认领并 Worktree 隔离开发** | 人类 -> 单/多并发会话 | 自动避开在途任务，建独立 Worktree 走完开发全流程 | `Builder`（全栈执行） | [`01-user-command-templates.md`](./01-user-command-templates.md) `#CMD-AUTO-NEXT` |
+| **W-02 指定单需求 Worktree 开发** | 人类 -> 单/多并发会话 | 明确指定某份 `REQ-xxx`，使用独立 Worktree 隔离交付 | `Builder`（全栈执行） | [`01-user-command-templates.md`](./01-user-command-templates.md) `#CMD-SINGLE-REQ` |
+| **W-03 主控多 Agent 并行编排** | 人类 -> 主控 Agent | 主控创建多个 Worktree 调度多子 Agent 并行开发验收 | `Orchestrator` -> 多 `Builder` + `Verifier` | [`01-user-command-templates.md`](./01-user-command-templates.md) `#CMD-MULTI-AGENT-WAVE` |
 | **W-04 新想法转标准需求单** | 人类 -> 规划 Agent | 提出新特性想法，按模板生成 `REQ-xxx`（不写代码） | `Architect / Planner` | [`01-user-command-templates.md`](./01-user-command-templates.md) `#CMD-DRAFT-REQ` |
 | **W-05 独立代码审查与验收** | 人类 / 主控 -> 审查 Agent | 对已完成的 `REQ-xxx` 进行只读规范审计与 AC 核验 | `Verifier / Reviewer` | [`02-multi-agent-subtask-templates.md`](./02-multi-agent-subtask-templates.md) `#TPL-VERIFIER` |
 | **W-06 子 Agent 模块实现派发** | 主控 Agent -> 子 Agent | 主控将某个 `REQ` 或隔离模块派发给后台编码子 Agent | `Builder Worker` | [`02-multi-agent-subtask-templates.md`](./02-multi-agent-subtask-templates.md) `#TPL-BUILDER` |

@@ -30,9 +30,12 @@
 
 项目所有人类启动指令与多 Agent 协作模板均已归档在 **[`docs/prompts/`](./docs/prompts/INDEX.md)** 中，任何 Agent 进仓查阅 [`docs/prompts/INDEX.md`](./docs/prompts/INDEX.md) 即可匹配每一类研发工作对应的标准提示词模板：
 
-### 最常用启动指令（`#CMD-AUTO-NEXT`：自动按拓扑顺序推进下一个需求）
+### 最常用启动指令（`#CMD-AUTO-NEXT`：支持单窗口顺延或多窗口同时粘贴并发跑！）
 ```text
-请先读取 AGENTS.md、docs/knowledge/00-AI-CHEATSHEET.md 与 docs/requirements/REQ-INDEX.md，自动找出当前第一个前置依赖全部为 DONE 且自身状态为 READY 的需求文档，严格按 AGENTS.md 的 6 阶段规范完成开发、自动化测试、知识库回写与 Git 提交。
+请先读取 AGENTS.md、docs/knowledge/00-AI-CHEATSHEET.md、docs/knowledge/05-multi-agent-topology.md 与 docs/requirements/REQ-INDEX.md：
+1. 运行 `git worktree list` 与 `git branch --list "feat/REQ-*"` 检查当前在途并行任务，自动找出第一个「前置依赖全部为 DONE + 状态为 READY + 无活跃分支/worktree 占用 + 与在途任务无 zone 写锁冲突」的需求文档；
+2. 严禁在主仓库根目录切换分支！必须严格按 AGENTS.md Phase 2 基于最新 main 创建（或复用宿主已分配的）独立 git worktree 隔离工作区进行开发、测试门禁验证与知识库回写；
+3. 验证全绿提交后，按 Phase 6 在独立 worktree 内先 `git rebase main` 追平最新主干并复验，再 `--no-ff` 合并进主仓库 main、推送至 GitHub (origin main)，最后卸载清理临时 worktree 与已合并分支。
 ```
 
 ### 多 Agent 并行开发编排指令（`#CMD-MULTI-AGENT-WAVE`：适合 `REQ-003` 完成后三路并行）

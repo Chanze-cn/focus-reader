@@ -11,60 +11,76 @@ last_updated: 2026-12-09
 
 ---
 
-## 1. 分支管理策略与基线合流铁律（Trunk-Based Feature Workflow）
+## 1. Worktree-First 并行分支管理与合流铁律（Worktree-Only Workflow）
 
-采用轻量级主干开发 + 短期需求特性分支模型，保持分支拓扑清晰可追溯：
+为全面支持**多会话 / 多 Agent 并行开发无依赖任务**，本项目强制采用 **「主目录永驻 `main` + 全任务 `git worktree` 物理隔离」** 工作流。
 
-- **`main`**：唯一主干稳定分支。**任何新分支的唯一合法基线**；任何时刻在 `main` 分支执行 `pnpm typecheck && pnpm lint && pnpm test && pnpm build` 必须 100% 通过。
-- **`feat/REQ-<编号>-<简短英文描述>`**：需求功能开发短期分支。
-  - 示例：`feat/REQ-003-attention-tracker`、`feat/REQ-004-inpage-hud`
-- **`fix/REQ-<编号>-<问题简述>`** 或 **`fix/<问题简述>`**：缺陷修复短期分支。
-  - 示例：`fix/REQ-003-scroll-idle-timer`、`fix/spa-url-change-reset`
-- **`refactor/<模块>-<简述>`**：不改变外部行为的代码重构短期分支。
-- **`docs/<简述>`**：纯规范、知识库或需求文档变更短期分支。
+- **`main`（主仓库根目录 `<MAIN_REPO>` 永久驻留分支）**：
+  - 唯一稳定主干，也是所有新任务的唯一合法基线。
+  - **最高禁令**：**严禁在主仓库根目录（`git worktree list` 第一行路径）执行 `git checkout <branch>` 或 `git switch <branch>` 切换分支**！主目录必须永远停留在干净的 `main`，否则会直接破坏其他正在并行运行的会话或子 Agent！
+- **任务分支命名规范**：
+  - `feat/REQ-<编号>-<简短英文描述>`（需求开发，如 `feat/REQ-006-reading-assist`）
+  - `fix/REQ-<编号>-<问题简述>` 或 `fix/<问题简述>`（缺陷修复）
+  - `refactor/<模块>-<简述>`（代码重构）
+  - `docs/<简述>` 或 `chore/<简述>`（文档或工程配置维护）
 
-### 1.1 三大分支操作铁律（Mandatory Branch Rules）
+### 1.1 四大 Worktree 并行操作铁律（Mandatory Worktree Rules）
 
-1. **铁律一：`main` 唯一基线原则（严禁分支套娃 / No Stacked Branches）**
-   - 所有新特性/修复分支 **必须且只能从最新的 `main` 分支切出**，严禁在另一个 `feat/*` 或非 `main` 分支上继续套娃拉新分支！
-   - **建分支前强制校验命令**：
+1. **铁律一：并行任务认领防撞车（Worktree & Zone Lock Discovery）**
+   - 当 Agent 自动认领下一个 `READY` 需求时，除检查 `REQ-INDEX.md` 中 `depends_on` 全部为 `DONE` 外，**必须先运行 `git worktree list` 与 `git branch --list "feat/REQ-*"`**：
+     - 若某 `REQ-xxx` **已存在对应活跃分支或活跃 worktree**（说明另一个并行会话正在开发该需求），**必须自动跳过**，不得重复认领！
+     - 若某 `REQ-xxx` 的代码写锁分区（YAML 头中的 `zone`）与当前任何正在运行的活跃 `feat/REQ-*` 存在重叠冲突（详见 `05-multi-agent-topology.md`），也必须跳过或告知用户等待该同分区任务合流后再启动。
+
+2. **铁律二：全任务 Worktree 物理隔离创建（以 `main` 为唯一基线，严禁分支套娃）**
+   - 先通过 `MAIN_REPO=$(git worktree list --porcelain | head -n 1 | sed 's/^worktree //')` 识别主仓库根目录，并判断当前会话所在目录 `pwd -P`：
+   - **模式 A（当前位于主仓库根目录 `<MAIN_REPO>` —— 如普通终端 / Cursor / Claude Code / Antigravity 默认会话）**：
+     **严禁在主目录切分支**！统一在 `<MAIN_REPO>/.worktrees/`（已被 `.gitignore` 忽略）下以最新 `main` 为基线创建独立 Worktree，并进入该目录完成后续全部工作：
      ```bash
-     # 1. 检查当前分支与工作区是否干净
-     git status
-     # 2. 若发现当前仍停留在上一个未合并的 feat/* 分支，严禁直接建新分支！必须先核实或报告用户处理
-     # 3. 显式切回 main 并以 main 为基线创建新特性分支
-     git checkout main
-     git checkout -b feat/REQ-xxx-<short-slug> main
+     # 1. 在主目录确保获取最新 main 基线（不切换主目录分支）
+     git fetch origin main || true
+
+     # 2. 基于 main 创建独立物理隔离的 Worktree 与新分支（严禁基于其他 feat/* 套娃创建！）
+     git worktree add -b feat/REQ-xxx-<short-slug> .worktrees/REQ-xxx-<short-slug> main
+
+     # 3. 进入该隔离 Worktree 并通过 pnpm 内容寻址缓存秒级硬链接依赖（互不干扰 .wxt / .output 构建产物）
+     cd .worktrees/REQ-xxx-<short-slug>
+     pnpm install --frozen-lockfile --prefer-offline
+     ```
+   - **模式 B（宿主工具已自动分配外部独立 Worktree —— 如 Codex Worktree / Antigravity `Workspace: "share"`，即 `pwd -P` 不等于 `<MAIN_REPO>`）**：
+     无需套娃再建子 worktree，直接在当前外部隔离 worktree 内确保以最新 `main` 为唯一基线切出目标分支：
+     ```bash
+     git checkout -B feat/REQ-xxx-<short-slug> main
+     pnpm install --frozen-lockfile --prefer-offline
      ```
 
-2. **铁律二：单需求验收后自动合回 `main`、清理临时分支并推送 GitHub（Auto-Merge, Cleanup & Push）**
-   - 在**单 Agent 标准开发模式**下，一个 `REQ-xxx` 只有同时完成「特性分支提交 + 合并回 `main` + 删除已合并临时分支 + 推送 `origin main` + `HEAD` 归位 `main`」，才算真正交付完成！
-   - **交付收口标准命令序列**：
+3. **铁律三：并行安全合流、清理 Worktree 与推送 GitHub（Rebase -> Merge -> Cleanup -> Push）**
+   - 在你的隔离 Worktree 内完成全部代码开发、四道门禁验证（`pnpm typecheck && pnpm lint && pnpm test && pnpm build`）与知识库回写后，按以下顺序安全收口（防止并行期间其他 Agent 已更新 `main` 引发冲突）：
      ```bash
-     # 1. 在 feat/REQ-xxx-<short-slug> 分支完成门禁验证与文档回写后提交
+     # Step 1. 在当前隔离 Worktree 内提交全部变更
      git add .
      git commit -m "feat(<scope>): <subject> [REQ-xxx]"
 
-     # 2. 切回 main 并采用 --no-ff 合并（保留清晰的需求分支合并拓扑节点）
-     git checkout main
-     git merge --no-ff feat/REQ-xxx-<short-slug> -m "merge(main): integrate feat/REQ-xxx-<short-slug> [REQ-xxx]"
+     # Step 2. 在当前隔离 Worktree 内变基追平最新 main（若并行期间其他任务刚合入 main，在此处隔离消解 REQ-INDEX.md 等相邻行并快速复验，绝不把冲突带入主目录！）
+     git rebase main
+     pnpm typecheck && pnpm test
 
-     # 3. 立即删除已合并的本地临时特性分支，防止分支残留堆积
+     # Step 3. 向主仓库根目录 <MAIN_REPO> 的 main 执行 --no-ff 合并并推送至 GitHub
+     git -C "<MAIN_REPO>" merge --no-ff feat/REQ-xxx-<short-slug> -m "merge(main): integrate feat/REQ-xxx-<short-slug> [REQ-xxx]"
+     git -C "<MAIN_REPO>" push origin main
+
+     # Step 4. 释放并清理临时 Worktree 与已合并分支
+     # - 若属于模式 A（自建的 .worktrees/REQ-xxx-<short-slug>）：
+     cd "<MAIN_REPO>"
+     git worktree remove .worktrees/REQ-xxx-<short-slug>
      git branch -d feat/REQ-xxx-<short-slug>
-
-     # 4. 推送最新 main 主干到 GitHub 远端仓库（若在受限沙箱内需申请网络权限执行推送）
-     git push origin main
-
-     # 5. 最终归位自检（必须输出 main 且 working tree clean）
-     git branch --show-current
-     git status
+     git worktree prune
+     # - 若属于模式 B（宿主工具托管的外部 Worktree，当前 cwd 在其中不可自删目录）：
+     git checkout --detach
+     git -C "<MAIN_REPO>" branch -d feat/REQ-xxx-<short-slug>
      ```
 
-3. **铁律三：多 Agent 并行波次分支隔离与统一合流**
-   - 当主控 Agent 并行派发多个子 Agent（如同时开发 `REQ-004`、`REQ-005`、`REQ-007`）时：
-     - **每个并行分支同样必须以 `main` 为唯一基线切出**（推荐使用 `git worktree add -b feat/REQ-00X-<slug> <worktree-path> main` 物理隔离工作区）。
-     - 并行子 Agent（Builder）仅在各自分支执行 `git commit`，不自行切换或抢占合并 `main`。
-     - 待独立审查（Verifier）通过后，由**主控 Agent（Orchestrator）** 依次在 `main` 执行 `git merge --no-ff ...`、统一更新 `REQ-INDEX.md` 并执行 `git branch -d` / `git worktree remove` 清理全部临时分支。
+4. **铁律四：主控 Orchestrator 多子 Agent 编排模式**
+   - 当主控 Agent 一次调度多个子 Agent 并行执行时，为每个 Builder 分配各自独立的 `.worktrees/REQ-00X-<slug>`；子 Agent 完成 Step 1（各自 Worktree 内测试通过并 `commit`）后交由 Verifier 审查，最后由主控统一按顺序执行 `rebase main` -> `--no-ff merge` -> `worktree remove` -> `branch -d` -> `push origin main`。
 
 ---
 
