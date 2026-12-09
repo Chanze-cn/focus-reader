@@ -62,7 +62,7 @@
 
 ### Phase 3：契约驱动实现（Spec-Driven Implementation）
 1. **目录与分层铁律**：严格遵守 `docs/standards/02-directory-structure.md`。核心算法与状态机必须放在 `src/core/` 纯 TypeScript 层，禁止与 React 组件耦合。
-2. **代码与插件安全铁律**：严格遵守 `docs/standards/03-coding-standards.md`。页面注入 UI 必须使用 Shadow DOM 隔离样式；滚动/键鼠事件监听必须使用 `{ passive: true }` 与节流采样，禁止阻塞宿主网页主线程。
+2. **代码与插件安全铁律**：严格遵守 `docs/standards/03-coding-standards.md`。页面注入 UI 必须使用 Shadow DOM 隔离样式；滚动与键鼠信号采集必须使用 `{ passive: true }` 与节流采样。显式快捷键可按 `STD-03` §3.2 阻止匹配按键的默认行为。
 3. **UI 清爽简洁铁律**：所有界面元素严格遵循 `docs/standards/04-ui-design-system.md` 定义的色彩 Token、圆角、留白与 `tabular-nums` 等宽数字排版，禁止擅自引入高饱和刺眼配色或繁杂阴影。
 4. **数据模型单一事实源**：数据库表结构、枚举值、消息通信协议必须严格对齐 `docs/knowledge/03-attention-and-wpm-engine.md` 与 `docs/knowledge/04-data-model-and-storage.md`。禁止私自发明与知识库冲突的字段名。
 

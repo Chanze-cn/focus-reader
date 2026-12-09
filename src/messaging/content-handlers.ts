@@ -255,6 +255,7 @@ export function registerContentTracking(
     if (sender.id !== chrome.runtime.id || !isRecord(message) || !isRecord(message.payload))
       return false;
     if (message.type === 'GET_ACTIVE_TAB_STATUS' && Object.keys(message.payload).length === 0) {
+      controller?.touchPopupInspection();
       respond({ ok: true, data: status() });
     } else if (message.type === 'SITE_RULE_UPDATED' && Object.keys(message.payload).length === 0) {
       void requestDetection('site-rule').then(

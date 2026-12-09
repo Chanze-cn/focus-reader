@@ -1,5 +1,6 @@
 import type { AttentionSlice, DailyStat, ReadingSession } from '@/types/storage';
 import { toDateKey } from '@/utils/date';
+import { median } from '@/utils/median';
 
 const DAY_MS = 86_400_000;
 const FATIGUE_MIN_SESSIONS = 3;
@@ -74,8 +75,7 @@ export function summarizeOverview(days: readonly DailyStat[]): OverviewMetrics {
   let completedCount = 0;
   let sessionCount = 0;
   let regressions = 0;
-  let effectiveWpm: number | null = null;
-  let latestSpeedDay = '';
+  const effectiveSpeeds: number[] = [];
   for (const day of days) {
     focusedMs += day.totalFocusedMs;
     tabVisibleMs += day.totalTabVisibleMs;
@@ -83,16 +83,13 @@ export function summarizeOverview(days: readonly DailyStat[]): OverviewMetrics {
     completedCount += day.completedCount;
     sessionCount += day.sessionCount;
     regressions += day.totalRegressions;
-    if (day.dateKey > latestSpeedDay && day.medianEffectiveWpm !== null) {
-      effectiveWpm = day.medianEffectiveWpm;
-      latestSpeedDay = day.dateKey;
-    }
+    if (day.medianEffectiveWpm !== null) effectiveSpeeds.push(day.medianEffectiveWpm);
   }
   return {
     focusedMs,
     tabVisibleMs,
     ...readingRatios(focusedMs, tabVisibleMs, regressions, readWords),
-    effectiveWpm,
+    effectiveWpm: median(effectiveSpeeds),
     readWords,
     completedCount,
     sessionCount,

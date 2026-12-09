@@ -145,19 +145,38 @@ describe('popup', () => {
     vi.useFakeTimers();
     useTab(ARTICLE_URL);
     const status = articleStatus();
+    const snapshot = status.snapshot!;
     respondInTab(async () => ({ ok: true, data: structuredClone(status) }));
     const view = render(<App />);
     await act(async () => vi.advanceTimersByTimeAsync(0));
     expect(screen.getByRole('heading', { name: '文章示例' })).toBeDefined();
-    status.snapshot!.focusedMs = 253_000;
+    expect(screen.getByText('专注中').className).toContain('bg-fr-focused-soft');
+    snapshot.focusedMs = 253_000;
+    snapshot.currentState = 'SKIMMING';
     await act(async () => vi.advanceTimersByTimeAsync(999));
     expect(screen.queryByText('4m 13s')).toBeNull();
     await act(async () => vi.advanceTimersByTimeAsync(1));
     expect(screen.getByText('4m 13s')).toBeDefined();
-    expect(chrome.tabs.sendMessage).toHaveBeenCalledTimes(2);
+    expect(screen.getByText('扫读中').className).toContain('bg-fr-skimming-soft');
+    expect(screen.getByRole('progressbar').getAttribute('data-state')).toBe('SKIMMING');
+    for (const [state, label, tone] of [
+      ['STALLED', '卡顿提醒', 'bg-fr-stalled-soft'],
+      ['DISTRACTED', '暂离中', 'bg-fr-subtle'],
+    ] as const) {
+      snapshot.currentState = state;
+      await act(async () => vi.advanceTimersByTimeAsync(1_000));
+      expect(screen.getByText(label).className).toContain(tone);
+      expect(screen.getByRole('progressbar').getAttribute('data-state')).toBe(state);
+    }
+    snapshot.status = 'PAUSED';
+    snapshot.currentState = 'FOCUSED';
+    await act(async () => vi.advanceTimersByTimeAsync(1_000));
+    expect(screen.getByText('已暂停').className).toContain('bg-fr-subtle');
+    expect(screen.getByRole('progressbar').getAttribute('data-state')).toBe('DISTRACTED');
+    expect(chrome.tabs.sendMessage).toHaveBeenCalledTimes(5);
     view.unmount();
     await vi.advanceTimersByTimeAsync(2_000);
-    expect(chrome.tabs.sendMessage).toHaveBeenCalledTimes(2);
+    expect(chrome.tabs.sendMessage).toHaveBeenCalledTimes(5);
   });
 
   it('should offer a manual start and keep the control available when the page has too little text', async () => {

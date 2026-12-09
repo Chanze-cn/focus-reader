@@ -26,7 +26,7 @@ describe('reading insights', () => {
     expect(isInDateRange('1995-01-01', all.current)).toBe(true);
   });
 
-  it('should combine daily totals and use the most recent valid effective speed', () => {
+  it('should combine daily totals and use the median of valid daily effective speeds', () => {
     const metrics = summarizeOverview([
       dailyStat('2026-12-09', {
         medianEffectiveWpm: null,
@@ -43,7 +43,7 @@ describe('reading insights', () => {
       focusedMs: 190_000,
       tabVisibleMs: 300_000,
       focusRate: 190 / 300,
-      effectiveWpm: 212,
+      effectiveWpm: 205.5,
       regressionsPer1kWords: 10,
       readWords: 1_000,
       completedCount: 2,
@@ -60,6 +60,21 @@ describe('reading insights', () => {
     expect(percentChange(200, 0)).toBeNull();
     expect(percentChange(null, 10)).toBeNull();
     expect(percentChange(10, null)).toBeNull();
+  });
+
+  it('should skip missing speeds and resist a single outlier in the period median', () => {
+    const single = dailyStat('2026-12-05', { medianEffectiveWpm: 210 });
+    const unsampled = dailyStat('2026-12-06', { medianEffectiveWpm: null });
+    expect(summarizeOverview([unsampled]).effectiveWpm).toBeNull();
+    expect(summarizeOverview([single, unsampled]).effectiveWpm).toBe(210);
+    expect(
+      summarizeOverview([
+        dailyStat('2026-12-09', { medianEffectiveWpm: 1_000 }),
+        single,
+        unsampled,
+        dailyStat('2026-12-07', { medianEffectiveWpm: 200 }),
+      ]).effectiveWpm,
+    ).toBe(210);
   });
 
   it('should average seven calendar days without inserting zero speed for unsampled days', () => {

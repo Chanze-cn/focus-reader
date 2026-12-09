@@ -1,20 +1,17 @@
 import { useId, type ButtonHTMLAttributes, type ReactElement, type ReactNode } from 'react';
 import { ChevronDown, ChevronUp, Minus } from 'lucide-react';
-import type { AttentionState, LiveSessionSnapshot } from '@/types/domain';
+import type { LiveSessionSnapshot } from '@/types/domain';
+import type { PacerMode } from '@/ui/assist/pacer-playback';
+import { READING_STATE_LABELS } from '@/ui/reading-state';
 import { formatDuration, formatWordCount } from '@/utils/format';
-
-const STATE_LABELS: Record<AttentionState, string> = {
-  FOCUSED: '专注中',
-  SKIMMING: '扫读中',
-  STALLED: '卡顿提醒',
-  DISTRACTED: '暂离中',
-};
 
 interface FloatingCapsuleProps {
   snapshot: LiveSessionSnapshot;
   collapsed: boolean;
   minimized: boolean;
   topDocked: boolean;
+  pacerMode?: PacerMode;
+  pacerTargetWpm: number;
   onMinimize: () => void;
   summaryActions: ButtonHTMLAttributes<HTMLButtonElement>;
   details: ReactNode;
@@ -25,13 +22,22 @@ export function FloatingCapsule({
   collapsed,
   minimized,
   topDocked,
+  pacerMode,
+  pacerTargetWpm,
   onMinimize,
   summaryActions,
   details,
 }: FloatingCapsuleProps): ReactElement {
   const detailsId = useId();
   const percent = Math.round(snapshot.progressRatio * 100);
-  const status = snapshot.status === 'PAUSED' ? '已暂停' : STATE_LABELS[snapshot.currentState];
+  const status =
+    READING_STATE_LABELS[snapshot.status === 'PAUSED' ? 'PAUSED' : snapshot.currentState];
+  const pacerLabels = {
+    playing: 'Pacer ' + pacerTargetWpm,
+    paused: 'Pacer 暂停',
+    review: '回看暂停',
+    finished: 'Pacer 已结束',
+  };
   const Chevron = collapsed === topDocked ? ChevronDown : ChevronUp;
 
   return (
@@ -41,6 +47,7 @@ export function FloatingCapsule({
           type="button"
           className={minimized ? 'fr-hud-ring' : 'fr-hud-summary'}
           aria-label={minimized ? `恢复阅读胶囊，进度 ${percent}%` : undefined}
+          data-pacer={pacerMode}
           aria-expanded={minimized ? undefined : !collapsed}
           aria-controls={!collapsed ? detailsId : undefined}
           {...summaryActions}
@@ -75,6 +82,7 @@ export function FloatingCapsule({
                   ? '测速中…'
                   : `${formatWordCount(snapshot.currentWpm)} 字/分`}
               </span>
+              {pacerMode && <span className="fr-hud-pacer-label">{pacerLabels[pacerMode]}</span>}
               <Chevron size={14} aria-hidden="true" />
             </>
           )}

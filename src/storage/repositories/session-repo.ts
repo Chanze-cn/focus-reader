@@ -130,10 +130,13 @@ export async function updateSession(
   return (await db.sessions.update(id, changes)) === 1;
 }
 
-export async function deleteSession(id: string): Promise<boolean> {
+export async function deleteSession(
+  id: string,
+  { completedOnly = false }: { completedOnly?: boolean } = {},
+): Promise<boolean> {
   return withSessionWrite(async () => {
     const session = await db.sessions.get(id);
-    if (!session) return false;
+    if (!session || (completedOnly && session.status !== 'COMPLETED')) return false;
 
     await removeSessionData(id);
     await recomputeDailyStat(session.dateKey);
@@ -177,6 +180,14 @@ export async function settleOpenSession(session: ReadingSession): Promise<Readin
 
 export const STALE_SESSION_THRESHOLD_MS = 30 * 60_000;
 
+export function isStaleSession(
+  session: Pick<ReadingSession, 'startedAt' | 'endedAt'>,
+  nowMs = Date.now(),
+  staleThresholdMs = STALE_SESSION_THRESHOLD_MS,
+): boolean {
+  return nowMs - (session.endedAt ?? session.startedAt) >= staleThresholdMs;
+}
+
 export interface StaleReconcileResult {
   completedIds: string[];
   deletedIds: string[];
@@ -195,8 +206,7 @@ export async function reconcileStaleActiveSessions(
       .anyOf('ACTIVE', 'PAUSED')
       .filter(
         (session) =>
-          !activeSessionIds.has(session.id) &&
-          nowMs - (session.endedAt ?? session.startedAt) >= staleThresholdMs,
+          !activeSessionIds.has(session.id) && isStaleSession(session, nowMs, staleThresholdMs),
       )
       .toArray();
     const completedIds: string[] = [];

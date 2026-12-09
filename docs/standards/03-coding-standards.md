@@ -54,7 +54,8 @@ last_updated: 2026-12-09
 - **唯一例外（可逆排版净化模式）**：仅当用户主动开启「防串行排版净化」辅助开关时，允许向识别出的正文容器添加带专属前缀的 `data-fr-clean-typography="active"` 属性及对应作用域样式，且关闭开关时必须 **100% 无痕还原**宿主页面原始 DOM 与样式。
 
 ### 3.2 宿主页面性能预算（Zero-Jank & <1% CPU Budget）
-- **被动事件监听**：所有 `scroll`、`wheel`、`mousemove`、`touchmove`、`keydown` 监听器必须显式设置 `{ passive: true }`，绝不阻塞浏览器原生合成器滚动帧率（60/120fps）。
+- **被动信号采集**：用于采集 `scroll`、`wheel`、`mousemove`、`touchmove`、`keydown` 信号的监听器必须显式设置 `{ passive: true }`。
+- **显式快捷键处理**：监听器可为 `{ passive: false }`。仅在快捷键匹配且通过焦点、输入法状态检查时调用 `preventDefault()`。普通方向键、编辑控件和宿主已处理的事件继续走原生行为。
 - **高频信号节流采样**：
   - 滚动与鼠标活动监听器仅更新轻量内存时间戳/坐标缓存，**严禁**在 `scroll` 回调内直接调用 `getBoundingClientRect()` 遍历全页 DOM 或写入存储。
   - 段落可见性检测优先使用浏览器原生 `IntersectionObserver`；注意力状态机以 **1000ms（1 秒）固定心跳 Tick** 进行离散状态评估。

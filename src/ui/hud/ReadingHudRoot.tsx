@@ -8,8 +8,9 @@ import {
 } from 'react';
 import { calculateRecommendedPacerWpm, clampPacerWpm } from '@/core/pacer/pacer-engine';
 import { usePacerPlayback, type PacerSession } from '@/hooks/use-pacer-playback';
+import { useRulerHeight } from '@/hooks/use-ruler-height';
 import { useCleanTypography } from '@/ui/assist/clean-typography';
-import { PacerControls, PacerOverlay } from '@/ui/assist/PacerOverlay';
+import { PacerControls, PacerOverlay, PacerReviewPrompt } from '@/ui/assist/PacerOverlay';
 import { ReadingRuler, RulerHeightControl } from '@/ui/assist/ReadingRuler';
 import type { SessionController } from '@/core/tracker/session-controller';
 import { sendToBackground } from '@/messaging/bus';
@@ -74,13 +75,7 @@ function ReadingHudSession({
   const [error, setError] = useState('');
   const prompted = useRef(false);
   const closePrompt = useCallback(() => setPrompt(null), []);
-  const [rulerHeightOverride, setRulerHeightOverride] = useState<{
-    heightPx: number;
-    defaultHeightPx: number;
-  }>();
-  const rulerOverridden = rulerHeightOverride?.defaultHeightPx === settings.rulerHeightPx;
-  if (rulerHeightOverride && !rulerOverridden) setRulerHeightOverride(undefined);
-  const rulerHeightPx = rulerOverridden ? rulerHeightOverride.heightPx : settings.rulerHeightPx;
+  const ruler = useRulerHeight(settings.rulerHeightPx);
   const { rootElement } = controller.article;
   const cleanTypographyActive =
     assist.cleanTypographyEnabled && !fullscreen && snapshot.status !== 'COMPLETED';
@@ -156,7 +151,7 @@ function ReadingHudSession({
   return (
     <div className="fr-hud tabular-nums" data-theme={theme} data-state={state} hidden={fullscreen}>
       {assist.rulerEnabled && !fullscreen && (
-        <ReadingRuler heightPx={rulerHeightPx} dimOpacity={settings.rulerDimOpacity} />
+        <ReadingRuler heightPx={ruler.heightPx} dimOpacity={settings.rulerDimOpacity} />
       )}
       {assist.pacerEnabled && <PacerOverlay ref={pacer.overlay} />}
       {settings.showTopProgressBar && (
@@ -170,6 +165,8 @@ function ReadingHudSession({
           snapshot={snapshot}
           collapsed={assist.hudCollapsed}
           minimized={compact}
+          pacerMode={assist.pacerEnabled ? (pacerSuspended ? 'paused' : pacer.mode) : undefined}
+          pacerTargetWpm={targetWpm}
           topDocked={position === 'top-right'}
           onMinimize={() => {
             controls.updateAssist({ hudCollapsed: true });
@@ -191,13 +188,8 @@ function ReadingHudSession({
                 <>
                   {assist.rulerEnabled && (
                     <RulerHeightControl
-                      heightPx={rulerHeightPx}
-                      onHeightChange={(heightPx) =>
-                        setRulerHeightOverride({
-                          heightPx,
-                          defaultHeightPx: settings.rulerHeightPx,
-                        })
-                      }
+                      heightPx={ruler.heightPx}
+                      onHeightChange={ruler.onHeightChange}
                     />
                   )}
                   {assist.pacerEnabled && (
@@ -223,6 +215,9 @@ function ReadingHudSession({
             />
           }
         />
+        {assist.pacerEnabled && pacer.mode === 'review' && (
+          <PacerReviewPrompt onResume={pacer.restart} suspended={pacerSuspended} />
+        )}
         {prompt && (
           <ComprehensionPrompt
             automatic={prompt === 'automatic'}
@@ -236,9 +231,9 @@ function ReadingHudSession({
             onDismiss={closePrompt}
           />
         )}
-        {error && (
+        {(error || ruler.error) && (
           <p className="fr-hud-panel fr-hud-error" role="alert">
-            {error}
+            {error || ruler.error}
           </p>
         )}
       </div>
@@ -248,11 +243,6 @@ function ReadingHudSession({
 
 export function ReadingHudRoot({ controller, controls }: ReadingHudRootProps): ReactElement | null {
   if (!controller) return null;
-  return (
-    <ReadingHudSession
-      key={controller.getSnapshot().sessionId}
-      controller={controller}
-      controls={controls}
-    />
-  );
+  const { sessionId } = controller.getSnapshot();
+  return <ReadingHudSession key={sessionId} controller={controller} controls={controls} />;
 }

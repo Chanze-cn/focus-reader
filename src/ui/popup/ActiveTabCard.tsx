@@ -7,6 +7,7 @@ import { Badge } from '@/ui/primitives/Badge';
 import { Button } from '@/ui/primitives/Button';
 import { Card } from '@/ui/primitives/Card';
 import { ProgressBar } from '@/ui/primitives/ProgressBar';
+import { READING_STATE_LABELS } from '@/ui/reading-state';
 import { cn } from '@/utils/cn';
 import { formatDuration, formatEstimatedDuration, formatWordCount } from '@/utils/format';
 
@@ -15,6 +16,13 @@ const ASSIST_OPTIONS = [
   ['cleanTypographyEnabled', '排版净化', Type],
   ['pacerEnabled', '配速训练', Gauge],
 ] as const;
+
+const ATTENTION_TONES = {
+  FOCUSED: 'focused',
+  SKIMMING: 'skimming',
+  STALLED: 'stalled',
+  DISTRACTED: 'neutral',
+} as const;
 
 interface ActiveTabCardProps {
   page: PopupPage;
@@ -81,6 +89,7 @@ export function ActiveTabCard({
 
   const { assist } = page.status;
   const paused = snapshot.status === 'PAUSED';
+  const state = paused ? 'DISTRACTED' : snapshot.currentState;
   const progress = Math.round(snapshot.progressRatio * 100);
   const focusRate = Math.round(snapshot.focusRate * 100);
   const TrackingIcon = paused ? Play : Pause;
@@ -96,8 +105,8 @@ export function ActiveTabCard({
           >
             {snapshot.title}
           </h2>
-          <Badge tone={paused ? 'neutral' : 'focused'} className="shrink-0">
-            {paused ? '已暂停' : '阅读中'}
+          <Badge tone={ATTENTION_TONES[state]} className="shrink-0">
+            {READING_STATE_LABELS[paused ? 'PAUSED' : state]}
           </Badge>
         </div>
         <div className="flex items-center gap-2 text-xs text-fr-secondary tabular-nums">
@@ -106,12 +115,7 @@ export function ActiveTabCard({
           <span>{formatEstimatedDuration(snapshot.estimatedDurationMs)}</span>
         </div>
         <div className="flex items-center gap-2">
-          <ProgressBar
-            label="阅读覆盖进度"
-            value={progress}
-            state={paused ? 'DISTRACTED' : snapshot.currentState}
-            className="h-1"
-          />
+          <ProgressBar label="阅读覆盖进度" value={progress} state={state} className="h-1" />
           <span
             aria-hidden="true"
             className="w-[4ch] shrink-0 text-right text-xs text-fr-secondary tabular-nums"

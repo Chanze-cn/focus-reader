@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import * as ReactDOMClient from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '~~/entrypoints/dashboard/App';
 import { registerBackgroundHandlers } from '@/messaging/handlers';
 import { db } from '@/storage/db';
-import { getSessionDetail } from '@/storage/repositories/session-repo';
+import { getSessionDetail, STALE_SESSION_THRESHOLD_MS } from '@/storage/repositories/session-repo';
 import { getDailyStat, recomputeDailyStat } from '@/storage/repositories/stats-repo';
 import {
   DEFAULT_USER_SETTINGS,
@@ -15,6 +16,8 @@ import {
 } from '@/storage/settings-store';
 import { toDateKey } from '@/utils/date';
 import { attentionSlice, readingSession } from '../../fixtures/reading-records';
+
+vi.mock('react-dom/client', { spy: true });
 
 beforeEach(async () => {
   window.history.replaceState(null, '', '/dashboard.html');
@@ -123,6 +126,7 @@ describe('dashboard entry point', () => {
     await seedSession('report');
     render(<App />);
     expect(await screen.findByRole('heading', { name: '阅读速度趋势' })).toBeDefined();
+    expect(screen.getByText('周期内 EWPM 中位数')).toBeDefined();
     expect(await screen.findByRole('heading', { name: '专注日历' })).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: '近 7 天' }));
     expect(window.location.search).toContain('range=7');
@@ -156,6 +160,74 @@ describe('dashboard entry point', () => {
       expect(await getSessionDetail('detail')).toBeNull();
       expect(await getDailyStat(dateKey)).toBeUndefined();
       expect(window.location.search).not.toContain('sessionId');
+    } finally {
+      unregister();
+    }
+  });
+
+  it('should settle stale sessions once before dashboard startup and allow confirmed deletion', async () => {
+    const id = 'expired';
+    const dateKey = await seedSession(id);
+    const endedAt = Date.now() - STALE_SESSION_THRESHOLD_MS - 60_000;
+    await db.sessions.update(id, { status: 'PAUSED', endedAt, startedAt: endedAt - 100_000 });
+    const unregister = registerBackgroundHandlers();
+    window.history.replaceState(null, '', '/dashboard.html?sessionId=' + id);
+    const root = document.createElement('div');
+    root.id = 'root';
+    document.body.append(root);
+    const createRoot = vi.mocked(ReactDOMClient.createRoot).mockClear();
+
+    try {
+      await act(async () => {
+        await import('~~/entrypoints/dashboard/main');
+      });
+      const remove = await screen.findByRole<HTMLButtonElement>('button', { name: '删除记录' });
+      expect(remove.disabled).toBe(false);
+      expect((await getSessionDetail(id))?.session.status).toBe('COMPLETED');
+      expect(chrome.runtime.sendMessage).toHaveBeenCalledExactlyOnceWith({
+        type: 'RECONCILE_STALE_SESSIONS',
+        payload: {},
+      });
+      fireEvent.click(remove);
+      fireEvent.click(screen.getByRole('button', { name: '确认删除' }));
+      expect(await screen.findByRole('heading', { name: '阅读历史' })).toBeDefined();
+      expect(await getSessionDetail(id)).toBeNull();
+      expect(await getDailyStat(dateKey)).toBeUndefined();
+    } finally {
+      act(() => createRoot.mock.results[0]?.value.unmount());
+      root.remove();
+      unregister();
+    }
+  });
+
+  it('should reconcile a stale detail before deleting and protect sessions with an open tab', async () => {
+    const dateKey = await seedSession('late-expired');
+    const endedAt = Date.now() - STALE_SESSION_THRESHOLD_MS - 60_000;
+    await db.sessions.update('late-expired', {
+      status: 'ACTIVE',
+      endedAt,
+      startedAt: endedAt - 100_000,
+    });
+    const unregister = registerBackgroundHandlers();
+    const query: (options: chrome.tabs.QueryInfo) => Promise<chrome.tabs.Tab[]> = chrome.tabs.query;
+    vi.mocked(query).mockResolvedValue([{ id: 11 } as chrome.tabs.Tab]);
+    Object.assign(chrome.storage, {
+      session: { get: async () => ({ 'fr_active_reading_tab:11': 'late-expired' }) },
+    });
+    window.history.replaceState(null, '', '/dashboard.html?sessionId=late-expired');
+    try {
+      render(<App />);
+      fireEvent.click(await screen.findByRole('button', { name: '删除记录' }));
+      fireEvent.click(screen.getByRole('button', { name: '确认删除' }));
+      expect((await screen.findByRole('alert')).textContent).toContain('仍关联阅读标签页');
+      expect((await getSessionDetail('late-expired'))?.session.status).toBe('ACTIVE');
+
+      vi.mocked(query).mockResolvedValue([]);
+      fireEvent.click(screen.getByRole('button', { name: '删除记录' }));
+      fireEvent.click(screen.getByRole('button', { name: '确认删除' }));
+      expect(await screen.findByRole('heading', { name: '阅读历史' })).toBeDefined();
+      expect(await getSessionDetail('late-expired')).toBeNull();
+      expect(await getDailyStat(dateKey)).toBeUndefined();
     } finally {
       unregister();
     }

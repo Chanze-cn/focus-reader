@@ -152,6 +152,16 @@
   touch-action: none;
 }
 
+.fr-hud .fr-hud-summary[data-pacer] {
+  grid-template-columns: 64px 36px minmax(0, 1fr) 64px 76px 14px;
+}
+
+.fr-hud-pacer-label {
+  color: var(--fr-accent-strong);
+  text-align: center;
+  font-weight: 600;
+}
+
 .fr-hud-state {
   display: flex;
   align-items: center;
@@ -342,7 +352,28 @@
 }
 .fr-hud-error {
   margin: 0;
-  color: var(--fr-text-secondary);
+  color: var(--fr-text-primary);
+  background: var(--fr-state-stalled-soft);
+}
+
+.fr-pacer-review {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  padding: 4px 8px;
+  white-space: nowrap;
+}
+
+.fr-hud .fr-pacer-review button {
+  min-height: 24px;
+  padding-inline: 4px;
+  color: var(--fr-accent-strong);
+}
+
+.fr-hud .fr-pacer-review button:hover {
+  background: var(--fr-bg-subtle);
 }
 
 .fr-hud-ratings {
@@ -369,13 +400,32 @@
   }
 }
 
-@media (max-width: 357px) {
+@media (max-width: 359px) {
   .fr-hud .fr-hud-summary {
     grid-template-columns: 60px 32px minmax(0, 1fr) 64px 12px;
     gap: 2px;
   }
-  .fr-hud-estimate-prefix {
+  .fr-hud .fr-hud-summary[data-pacer] {
+    grid-template-columns: 60px 32px minmax(0, 1fr) 76px 12px;
+  }
+  .fr-hud-estimate-prefix,
+  .fr-hud-summary[data-pacer] .fr-hud-speed {
     display: none;
+  }
+}
+
+@media (max-width: 279px) {
+  .fr-hud .fr-hud-summary[data-pacer] {
+    grid-template-columns: minmax(8px, 1fr) 32px 76px 12px;
+  }
+  .fr-hud-summary[data-pacer] .fr-hud-remaining {
+    display: none;
+  }
+  .fr-hud-summary[data-pacer] .fr-hud-state {
+    overflow: hidden;
+  }
+  .fr-hud-summary[data-pacer] .fr-hud-state i {
+    flex: none;
   }
 }
 
@@ -427,6 +477,21 @@
   background: var(--fr-hud-focused);
   opacity: 0.78;
   content: '';
+}
+
+.fr-pacer-highlight[data-mode='paused'],
+.fr-pacer-highlight[data-mode='review'] {
+  outline: 1px dashed var(--fr-hud-focused);
+  outline-offset: -1px;
+}
+
+.fr-pacer-highlight[data-mode='review'] {
+  outline-color: var(--fr-hud-stalled);
+  background: color-mix(in srgb, var(--fr-hud-stalled) 10%, transparent);
+}
+
+.fr-pacer-highlight[data-mode='review']::before {
+  background: var(--fr-hud-stalled);
 }
 
 @media (prefers-reduced-motion: no-preference) {

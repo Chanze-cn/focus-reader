@@ -3,7 +3,7 @@ doc_id: KB-02
 title: 系统架构与跨端消息通信规范
 status: ACTIVE
 last_updated: 2026-12-09
-related_reqs: [REQ-001, REQ-003, REQ-004, REQ-005, REQ-006, REQ-007, REQ-008, REQ-009]
+related_reqs: [REQ-001, REQ-003, REQ-004, REQ-005, REQ-006, REQ-007, REQ-008, REQ-009, REQ-010]
 ---
 
 # 02. 系统架构与跨端消息通信规范（System Architecture & Messaging Protocol）
@@ -106,19 +106,19 @@ Background 在收到有效的启动或心跳后将发信标签与活跃会话 ID
 | `OPEN_DASHBOARD` | 用户从 Popup 或页面 HUD 打开看板 | `{ route?: string, sessionId?: string }` | 串行查找并复用当前扩展的 `dashboard.html` 标签页。显式提供参数时更新查询字符串，无参数时聚焦现有看板。返回 `{ tabId }`。 |
 | `UPDATE_HUD_SETTINGS` | 页面提交 HUD 或高亮尺偏好 | `{ position?: HudPosition, showTopProgressBar?: boolean, rulerHeightPx?: number }` | 从发送方 HTTP(S) 地址确定站点。在设置写锁内合并站点停靠角落、全局进度条开关及全局高亮尺高度。高度接受 24–96 的有限数值，校验后四舍五入。 |
 
-看板入口向 Background 发送 `RECONCILE_STALE_SESSIONS`，负载为 `{}`，成功时返回 `{ ok: true, data: null }`。
+看板入口在渲染应用前向 Background 发送一次 `RECONCILE_STALE_SESSIONS`，负载为 `{}`，成功时返回 `{ ok: true, data: null }`。确认删除仍开放的超期记录前再次请求后台结算。后台检查会话与已打开标签页的关联，已结算的记录可删除。
 
 ### 3.2 Popup -> Content Script（或 Background）控制指令字典
 
 | `type` 枚举值 | 发送目标 | `payload` 核心字段 | 接收端行为 |
 | :--- | :--- | :--- | :--- |
-| `GET_ACTIVE_TAB_STATUS` | Content Script 或 Background 转发 | `{}` | 返回文章识别结果、`LiveSessionSnapshot` 和辅助工具状态。 |
+| `GET_ACTIVE_TAB_STATUS` | Content Script 或 Background 转发 | `{}` | 刷新可见页面的 3 秒窗口失焦豁免，返回文章识别结果、`LiveSessionSnapshot` 和辅助工具状态。 |
 | `MANUAL_TOGGLE_TRACKING` | Content Script | `{ action: 'START' \| 'PAUSE' \| 'RESUME' \| 'STOP' }` | 启动、暂停、恢复或结束当前页追踪。有效策略为 `BLOCK` 时保持禁用。 |
 | `SITE_RULE_UPDATED` | Content Script | `{}` | 重新读取已保存规则，按当前 URL 重新应用有效策略并返回 `ActiveTabStatus`。 |
 | `UPDATE_INPAGE_ASSIST` | Content Script | `InPageAssistPatch` 含高亮尺、排版净化、Pacer、目标速度及胶囊折叠状态的可选更新 | 更新页面内共享状态并返回 `InPageAssistState`。HUD、视觉辅助层与 Pacer 即时应用同一状态。 |
 | `GET_TODAY_SUMMARY` | Background | `{}` | 返回 `{ dateKey, totalFocusedMs, totalReadWords, avgFocusRate, avgEffectiveWpm }`。优先读取当日汇总行。有效 WPM 取当日非空样本的算术平均值并取整，无有效速度样本时返回 `null`。 |
 
-`src/hooks/use-popup-controller.ts#usePopupController` 在 Popup 打开时每 1000ms 查询激活标签页的快照与今日简报，关闭时清理定时器和订阅。系统页面跳过内容端消息，未连接的 HTTP(S) 标签页提供刷新操作。用户切换站点策略时先保存本地规则，再通知当前标签页。其他已打开页面通过存储变更通知应用规则。
+`src/hooks/use-popup-controller.ts#usePopupController` 在 Popup 打开时每 1000ms 查询激活标签页的快照与今日简报，关闭时清理定时器和订阅。Popup 徽章和覆盖进度条随快照更新注意力状态，手动暂停时显示「已暂停」和静谧灰。系统页面跳过内容端消息，未连接的 HTTP(S) 标签页提供刷新操作。用户切换站点策略时先保存本地规则，再通知当前标签页。其他已打开页面通过存储变更通知应用规则。
 
 看板识别 `overview`、`sessions`、`training` 和 `settings` 四个 `route` 值，`range` 支持 `7`、`30`、`90` 和 `all`，默认 30 天。HUD 或 Popup 通过 `OPEN_DASHBOARD` 传入 `sessionId` 后直接定位单篇复盘。看板补评复用 `SESSION_SUBMIT_RATING`，沿用同一事务重算有效字速和日汇总。会话历史、训练诊断和 `SettingsAndBackupTab` 按需加载。Popup 的全局设置按钮通过 `OPEN_DASHBOARD` 打开 `dashboard.html?tab=settings`。看板顶栏与设置页共用偏好订阅，文章页通过 `chrome.storage.onChanged` 实时同步主题、阅读估算和辅助样式。
 
