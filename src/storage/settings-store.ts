@@ -1,3 +1,4 @@
+import { isValidSiteRulePattern } from '@/core/site-rules/rule-matcher';
 import {
   HUD_POSITIONS,
   THEMES,
@@ -10,6 +11,7 @@ import { isRecord } from '@/utils/is-record';
 
 const SETTINGS_KEY = 'fr_user_settings';
 const SITE_RULES_KEY = 'fr_site_rules';
+const HISTORY_RESET_KEY = 'fr_history_reset_at';
 
 export const DEFAULT_USER_SETTINGS: Readonly<UserSettings> = {
   schemaVersion: 1,
@@ -40,15 +42,22 @@ const SETTING_CHOICES: Partial<Record<keyof UserSettings, readonly unknown[]>> =
   defaultTriggerMode: ['AUTO', 'MANUAL_ONLY'],
   hudDefaultPosition: HUD_POSITIONS,
 };
-const SETTING_RANGES: Partial<Record<keyof UserSettings, readonly [number, number]>> = {
-  baselineWpm: [1, Infinity],
-  dailyFocusGoalMinutes: [1, Infinity],
-  minArticleWords: [1, Infinity],
+export const PREFERENCE_LIMITS = {
+  baselineWpm: [1, Number.MAX_VALUE],
+  dailyFocusGoalMinutes: [10, 240],
+  minArticleWords: [150, 1_000],
   rulerHeightPx: [24, 96],
   rulerDimOpacity: [0, 0.35],
   cleanLineHeight: [1.5, 2.2],
   cleanLetterSpacingEm: [0, 0.08],
   pacerStepIncrementRatio: [-0.1, 0.3],
+} as const;
+
+const SETTING_RANGES: Partial<Record<keyof UserSettings, readonly [number, number]>> = {
+  ...PREFERENCE_LIMITS,
+  // Preserve values saved before the dashboard applied the interactive limits.
+  dailyFocusGoalMinutes: [1, Infinity],
+  minArticleWords: [1, Infinity],
 };
 
 let fallbackWriteQueue = Promise.resolve();
@@ -123,8 +132,12 @@ export function updateHudSettings(hostname: string, patch: HudSettingsPatch): Pr
   });
 }
 
-export function adaptBaselineWpm(calculate: (previous: number) => number): Promise<void> {
+export function adaptBaselineWpm(
+  calculate: (previous: number) => number,
+  historyResetAt?: number,
+): Promise<void> {
   return writeLocal(async (local) => {
+    if (historyResetAt !== undefined && historyResetAt !== (await getHistoryResetAt())) return;
     const settings = await getSettings();
     if (!settings.autoAdaptBaseline) return;
     const baselineWpm = calculate(settings.baselineWpm);
@@ -176,6 +189,86 @@ export function subscribeSiteRules(cb: (rules: SiteRule[]) => void): () => void 
   return () => event?.removeListener(onChange);
 }
 
+type BackupPreferencesUpdate = {
+  userSettings?: UserSettings;
+  siteRules?: SiteRule[];
+  historyResetAt?: number;
+};
+
+interface BackupPreferences {
+  userSettings: UserSettings;
+  siteRules: SiteRule[];
+  hasSavedSettings: boolean;
+}
+
+export function withBackupPreferences<T>(
+  run: (
+    current: BackupPreferences,
+    save: (update: BackupPreferencesUpdate) => Promise<void>,
+  ) => Promise<T>,
+): Promise<T> {
+  return writeLocal(async (local) => {
+    const previous = await local.get([SETTINGS_KEY, SITE_RULES_KEY, HISTORY_RESET_KEY]);
+    const current = {
+      userSettings: mergeDefaults(previous[SETTINGS_KEY]),
+      siteRules: readSiteRules(previous[SITE_RULES_KEY]),
+      hasSavedSettings: isRecord(previous[SETTINGS_KEY]),
+    };
+    let savedKeys: string[] = [];
+    let pendingSave: Promise<void> | undefined;
+    function save({
+      userSettings,
+      siteRules,
+      historyResetAt,
+    }: BackupPreferencesUpdate): Promise<void> {
+      const update = {
+        ...(userSettings !== undefined && { [SETTINGS_KEY]: userSettings }),
+        ...(siteRules !== undefined && { [SITE_RULES_KEY]: siteRules }),
+        ...(historyResetAt !== undefined && { [HISTORY_RESET_KEY]: historyResetAt }),
+      };
+      pendingSave = local.set(update).then(() => {
+        savedKeys = Object.keys(update);
+      });
+      return pendingSave;
+    }
+
+    try {
+      return await run(current, save);
+    } catch (error) {
+      await pendingSave?.catch(() => undefined);
+      if (savedKeys.length) {
+        // IndexedDB can still abort after chrome.storage.local accepted the write.
+        const missing = savedKeys.filter((key) => !Object.hasOwn(previous, key));
+        const values = savedKeys.filter((key) => Object.hasOwn(previous, key));
+        if (values.length) {
+          await local.set(Object.fromEntries(values.map((key) => [key, previous[key]])));
+        }
+        if (missing.length) await local.remove(missing);
+      }
+      throw error;
+    }
+  });
+}
+
+export async function getHistoryResetAt(): Promise<number> {
+  const result = await globalThis.chrome?.storage?.local?.get(HISTORY_RESET_KEY);
+  const value: unknown = result?.[HISTORY_RESET_KEY];
+  return typeof value === 'number' && Number.isFinite(value) ? value : 0;
+}
+
+export function subscribeHistoryReset(cb: () => void): () => void {
+  const event = globalThis.chrome?.storage?.onChanged;
+  const onChange = (changes: Record<string, chrome.storage.StorageChange>, area: string): void => {
+    const change = changes[HISTORY_RESET_KEY];
+    const previous = typeof change?.oldValue === 'number' ? change.oldValue : 0;
+    if (area === 'local' && typeof change?.newValue === 'number' && change.newValue > previous) {
+      cb();
+    }
+  };
+  event?.addListener(onChange);
+  return () => event?.removeListener(onChange);
+}
+
 export function isSiteHostRule(rule: SiteRule, hostname: string): boolean {
   const pattern = rule.pattern.trim().toLowerCase().replace(/\/$/, '').replace(/\.$/, '');
   return pattern === hostname.toLowerCase().replace(/\.$/, '');
@@ -201,7 +294,9 @@ export function setSiteHostPolicy(hostname: string, policy: SiteRulePolicy | nul
 }
 
 export function upsertSiteRule(rule: SiteRule): Promise<void> {
-  if (!isSiteRule(rule)) return Promise.reject(new TypeError('Invalid site rule'));
+  if (!isSiteRule(rule) || !isValidSiteRulePattern(rule.pattern)) {
+    return Promise.reject(new TypeError('Invalid site rule'));
+  }
   return writeLocal(async (local) => {
     const rules = await getSiteRules();
     const index = rules.findIndex(({ id }) => id === rule.id);

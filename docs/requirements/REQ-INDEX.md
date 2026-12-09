@@ -33,7 +33,7 @@ flowchart LR
 | **REQ-005** | M2 | P0 | `DONE` | `REQ-003` | [`REQ-005-popup-and-site-rules.md`](./REQ-005-popup-and-site-rules.md)<br>360px Popup 快捷面板（本页实时数据、手动开启/暂停、站点黑白名单快捷开关、今日简报） |
 | **REQ-006** | M3 | P1 | `DONE` | `REQ-004` | [`REQ-006-reading-assist-and-pacer.md`](./REQ-006-reading-assist-and-pacer.md)<br>视觉减负辅助（Reading Ruler 高亮尺、防串行可逆排版净化）与循序渐进 Pacer 配速引导训练器 |
 | **REQ-007** | M4 | P0 | `DONE` | `REQ-003` | [`REQ-007-analytics-dashboard.md`](./REQ-007-analytics-dashboard.md)<br>内置全屏分析看板（总览指标、单篇专注时间轴色带、回读/卡顿热点诊断、WPM/EWPM 成长曲线） |
-| **REQ-008** | M5 | P1 | `READY` | `REQ-005`, `REQ-007` | [`REQ-008-settings-and-data-backup.md`](./REQ-008-settings-and-data-backup.md)<br>个性化阅读基线与主题设置、站点黑白名单完整管理页、本地 JSON 备份导入导出与 CSV 导出 |
+| **REQ-008** | M5 | P1 | `DONE` | `REQ-005`, `REQ-007` | [`REQ-008-settings-and-data-backup.md`](./REQ-008-settings-and-data-backup.md)<br>个性化阅读基线与主题设置、站点黑白名单完整管理页、本地 JSON 备份导入导出与 CSV 导出 |
 
 ---
 

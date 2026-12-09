@@ -8,6 +8,7 @@ import { SessionController } from '@/core/tracker/session-controller';
 import {
   getSettings,
   getSiteRules,
+  subscribeHistoryReset,
   subscribeSettings,
   subscribeSiteRules,
 } from '@/storage/settings-store';
@@ -74,9 +75,18 @@ export function registerContentTracking(
   let probeTimeout: number | undefined;
   const unsubscribeSettings = subscribeSettings((settings) => {
     settingsRevision += 1;
+    const previous = controls.getSnapshot().settings;
     controls.setSettings(settings);
+    controller?.updateDisplayBaseline(settings.baselineWpm);
+    if (
+      previous.defaultTriggerMode !== settings.defaultTriggerMode ||
+      previous.minArticleWords !== settings.minArticleWords
+    ) {
+      void requestDetection('scheduled');
+    }
   });
   const unsubscribeSiteRules = subscribeSiteRules(() => void requestDetection('site-rule'));
+  const unsubscribeHistoryReset = subscribeHistoryReset(closePage);
 
   function cancelDetection(): void {
     generation += 1;
@@ -309,6 +319,7 @@ export function registerContentTracking(
   ctx.onInvalidated(() => {
     unsubscribeSettings();
     unsubscribeSiteRules();
+    unsubscribeHistoryReset();
     closePage();
     chrome.runtime.onMessage.removeListener(onMessage);
   });

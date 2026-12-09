@@ -47,6 +47,26 @@ function context(): ContentScriptContext {
 }
 
 describe('content tracking lifecycle', () => {
+  it('should publish the new baseline estimate on an open page while preserving the start baseline', async () => {
+    const getController = registerContentTracking(context());
+    await vi.advanceTimersByTimeAsync(600);
+    const controller = getController();
+    expect(controller?.baselineWpm).toBe(220);
+
+    const listener = vi.fn();
+    const unsubscribe = controller?.subscribeSnapshot(listener);
+    await updateSettings({ baselineWpm: 300 });
+    expect(listener).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        estimatedDurationMs: 60_000,
+        remainingEstimatedMs: 60_000,
+      }),
+    );
+    expect(getController()).toBe(controller);
+    expect(controller?.baselineWpm).toBe(220);
+    unsubscribe?.();
+  });
+
   it('should start a short page manually and apply host rules to the open page without a reload', async () => {
     document.querySelector('article')!.innerHTML = `<p>${'文'.repeat(100)}</p>`;
     const controls = createInPageControls();

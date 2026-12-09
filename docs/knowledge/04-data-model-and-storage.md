@@ -176,13 +176,13 @@ export interface DailyStat {
 
 ## 2. `chrome.storage.local` 配置与站点规则模型
 
-存储键统一收敛为两个顶层命名空间键：`fr_user_settings` 与 `fr_site_rules`。
+用户偏好和规则分别保存在 `fr_user_settings` 与 `fr_site_rules`。`fr_history_reset_at` 记录最近一次清空历史或覆盖还原的 Unix 毫秒时间。
 
 `settings-store.ts` 将已保存的有效字段合并到默认配置，变更通知订阅者。插件同源视图与后台通过 Web Locks 串行更新配置和规则，普通网页预览可读取默认配置。
 
 HUD 停靠偏好以当前站点的 `hostname` 为键保存在 `fr_user_settings.hudSitePositions`，缺省时使用 `hudDefaultPosition`。后台在设置写锁内合并单站点记录，内容端订阅设置变更。
 
-合格会话结束时，后台读取最近至多 10 个基线样本，在设置写锁内用 `adaptBaselineWpm` 平滑更新基线。用户关闭自适应时沿用其设置。
+合格会话结束时，后台读取最近至多 10 个基线样本，在设置写锁内用 `adaptBaselineWpm` 平滑更新基线。用户关闭自适应时沿用其设置。基线更新携带采样所在的历史重置时间，避免先前排队的更新覆盖还原后的设置。
 
 ### 2.1 `UserSettings`（键名：`fr_user_settings`）
 
@@ -221,7 +221,7 @@ export interface UserSettings {
 
 ### 2.2 `SiteRule`（键名：`fr_site_rules`）
 
-支持按域名（如 `zhihu.com`）或路径前缀（如 `github.com/*/blob/*`）配置自动激活策略：
+支持按域名（如 `zhihu.com`）或路径前缀（如 `github.com/*/blob/*`）配置自动激活策略。
 
 ```typescript
 export type SiteRulePolicy = 'FORCE_ALLOW' | 'BLOCK';
@@ -246,7 +246,7 @@ export interface SiteRule {
 
 同时命中时取去除首尾空白后最长的 `pattern`。等长时 `BLOCK` 优先，相同策略保留首个命中。未命中时 `MANUAL_ONLY` 返回 `MANUAL_WAIT`，`AUTO` 返回 `AUTO`。
 
-Popup 用 `settings-store.ts#setSiteHostPolicy` 更新当前主机名的纯域名规则。传入 `null` 即移除该规则并使用常规匹配。等价的大小写、末尾点号和根路径写法合并为一条。上级域名、显式协议、端口和路径等规则继续参与匹配。其他规则生效时，Popup 显示该规则。`subscribeSiteRules` 将已保存规则的变更推送给 Popup 和内容端。
+Popup 用 `settings-store.ts#setSiteHostPolicy` 更新当前主机名的纯域名规则。传入 `null` 即移除该规则并使用常规匹配。等价的大小写、末尾点号和根路径写法合并为一条。上级域名、显式协议、端口和路径等规则继续参与匹配。其他规则生效时，Popup 显示该规则。`subscribeSiteRules` 将已保存规则的变更推送给设置页、Popup 和内容端。设置页使用 `isValidSiteRulePattern` 按照同一匹配语法校验输入，通过 `upsertSiteRule` 或 `removeSiteRule` 按规则 ID 保存。
 
 ---
 
@@ -269,5 +269,15 @@ export interface FocusReaderBackupPayloadV1 {
   };
 }
 ```
-- **导入合并策略**：支持 **「增量合并（Merge by `session.id` 去重，重算对应 `dailyStats`）」** 与 **「全量覆盖（Replace All，导入前二次确认）」** 两种模式，导入前必须通过 `zod` 严格校验 JSON 结构合法性。
-- **CSV 报表导出**：支持将 `sessions` 或 `dailyStats` 导出为带 UTF-8 BOM 头的 `.csv` 文件（确保 macOS / Windows Excel 打开中文不乱码）。
+| 操作 | 接口 | 数据处理 |
+| :--- | :--- | :--- |
+| 导出 JSON | `exportFullBackupJson` | 同一个只读事务导出四张表，并在设置写锁内读取偏好和规则。文件名为 `focus-reader-backup-YYYY-MM-DD.json`。 |
+| 校验与预览 | `parseAndValidateBackupJson` | Zod 校验根对象、内嵌字段、各表主键唯一性及子记录外键。预览包含导出时间、会话篇数、日期跨度和规则条数。V1 旧记录可缺省 Pacer 字段或日表平均有效字速。 |
+| 增量合并 | `importBackupPayload(payload, 'MERGE')` | 按会话 ID 去重。优先保留结束时间较新、有效阅读时长较长的版本，时间和时长相同时优先保留完成状态。替换会话时同步替换其切片和诊断，并重新分配明细主键。通过 `rebuildAllDailyStats` 从全量会话重算日表。按 ID 补充尚未存在的规则。已有偏好的设备保留本机配置，新设备从备份恢复偏好。 |
+| 全量覆盖 | `importBackupPayload(payload, 'REPLACE')` | 二次确认后，以备份替换四张表、偏好和规则，保留备份提供的主键及日汇总。 |
+| 清空历史 | `clearReadingHistory` | 二次确认后清空四张表，保留阅读偏好和站点规则。 |
+| 导出 CSV | `exportSessionsCsv` / `exportDailyStatsCsv` | 使用 UTF-8 BOM 和 CRLF。含引号、逗号或换行的字段按 RFC 4180 转义。对表格软件可能当作公式处理的文本添加纯文本前缀。 |
+
+导入或清空在同一个 Dexie 写事务内修改四张表。设置写锁串行化配置修改与导入，配置在数据库操作成功后写入。配置写入失败会中止 Dexie 事务。若 IndexedDB 随后提交失败，服务会恢复之前的配置。
+
+清空和覆盖会更新 `fr_history_reset_at`。已打开文章页结束当前会话。后台在同一写事务内核对开始时间，丢弃重置前会话的迟到消息。历史文章可继续在看板复盘和补评。

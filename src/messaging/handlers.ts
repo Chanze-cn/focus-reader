@@ -21,7 +21,9 @@ function openDashboard(payload: OpenDashboardPayload): Promise<BgResponse<'OPEN_
   const pending = dashboardQueue.then(async () => {
     const baseUrl = chrome.runtime.getURL('dashboard.html');
     const target = new URL(baseUrl);
-    if (payload.route) target.searchParams.set('route', payload.route);
+    if (payload.route) {
+      target.searchParams.set(payload.route === 'settings' ? 'tab' : 'route', payload.route);
+    }
     if (payload.sessionId) target.searchParams.set('sessionId', payload.sessionId);
 
     const tabs = await chrome.tabs.query({});

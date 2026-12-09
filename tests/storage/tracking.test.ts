@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sendToBackground } from '@/messaging/bus';
 import { registerBackgroundHandlers } from '@/messaging/handlers';
+import { clearReadingHistory } from '@/storage/backup-service';
 import { db } from '@/storage/db';
 import {
   getSession,
@@ -67,6 +68,23 @@ async function pulse(payload: SessionHeartbeatPayload) {
 }
 
 describe('background reading sessions', () => {
+  it('should keep late starts and recovery heartbeats out of cleared history', async () => {
+    const old = { ...start, startedAt: Date.now() - 60_000 };
+    const pulseBeforeClear = { ...heartbeat, sessionStart: old };
+    expect((await pulse(pulseBeforeClear)).ok).toBe(true);
+    await clearReadingHistory();
+    expect((await pulse(pulseBeforeClear)).ok).toBe(false);
+    expect((await sendToBackground({ type: 'SESSION_START', payload: old })).ok).toBe(false);
+    await expect(db.sessions.count()).resolves.toBe(0);
+
+    const fresh = { ...old, sessionId: 'fresh', startedAt: Date.now() + 1 };
+    expect((await sendToBackground({ type: 'SESSION_START', payload: fresh })).ok).toBe(true);
+    await expect(getSession(fresh.sessionId)).resolves.toMatchObject({
+      id: 'fresh',
+      status: 'ACTIVE',
+    });
+  });
+
   it('should recover a missing session from the heartbeat and persist once across worker recreation', async () => {
     const switched = {
       offsetMs: 20_000,

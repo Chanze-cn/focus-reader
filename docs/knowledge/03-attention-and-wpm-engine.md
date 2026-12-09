@@ -172,6 +172,7 @@ stateDiagram-v2
 - 取最近 **10 篇** 已完成且有效（若评了理解度，要求 `comprehensionScore >= 3`，避免把没看懂的瞎翻页算进能力基线）会话的 `focusedWpm` **中位数（Median）** 作为推荐新基线：
   $$\text{newBaselineWpm} = \text{round}(0.7 \times \text{oldBaselineWpm} + 0.3 \times \text{recentMedianFocusedWpm})$$
   指数平滑更新，保证预估阅读时间稳健不剧烈跳变。
+- 个人基线变化时，`SessionController.updateDisplayBaseline` 更新已打开页面的预估耗时和以基线估计的剩余时间。会话开始时保存的基线快照继续用于历史复盘、四态判定和本篇 Pacer 推荐。
 
 ### 6.3 循序渐进 Pacer 配速引导调度算法
 

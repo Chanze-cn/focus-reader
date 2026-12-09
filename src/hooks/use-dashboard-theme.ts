@@ -14,6 +14,8 @@ export interface DashboardTheme extends Pick<
   UserSettings,
   'theme' | 'baselineWpm' | 'pacerStepIncrementRatio'
 > {
+  settings: Readonly<UserSettings>;
+  ready: boolean;
   pending: boolean;
   error: string;
   selectTheme: (value: Theme) => Promise<void>;
@@ -22,6 +24,7 @@ export interface DashboardTheme extends Pick<
 export function useDashboardTheme(): DashboardTheme {
   const [settings, setSettings] = useState(DEFAULT_USER_SETTINGS);
   const { theme, baselineWpm, pacerStepIncrementRatio } = settings;
+  const [ready, setReady] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
 
@@ -30,13 +33,16 @@ export function useDashboardTheme(): DashboardTheme {
     const unsubscribe = subscribeSettings((settings) => {
       useInitial = false;
       setSettings(settings);
+      setReady(true);
     });
     void getSettings().then(
       (settings) => {
-        if (useInitial) setSettings(settings);
+        if (!useInitial) return;
+        setSettings(settings);
+        setReady(true);
       },
       () => {
-        if (useInitial) setError('暂时无法读取已保存的主题。');
+        if (useInitial) setError('暂时无法读取已保存的偏好。');
       },
     );
     return () => {
@@ -62,5 +68,14 @@ export function useDashboardTheme(): DashboardTheme {
     }
   }
 
-  return { theme, baselineWpm, pacerStepIncrementRatio, pending, error, selectTheme };
+  return {
+    settings,
+    theme,
+    baselineWpm,
+    pacerStepIncrementRatio,
+    ready,
+    pending,
+    error,
+    selectTheme,
+  };
 }

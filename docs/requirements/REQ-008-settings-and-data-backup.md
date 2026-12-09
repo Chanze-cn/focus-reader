@@ -3,7 +3,7 @@ req_id: REQ-008
 title: 实现个性化阅读设置、站点黑白名单完整管理与本地 JSON/CSV 数据备份导入导出
 milestone: M5
 priority: P1
-status: READY
+status: DONE
 zone: "ZONE-UI-DASHBOARD, ZONE-STORAGE-BUS"
 depends_on: [REQ-005, REQ-007]
 context_docs:
@@ -95,15 +95,15 @@ export async function exportDailyStatsCsv(): Promise<string>;
 ---
 
 ## 6. 验收标准清单（Acceptance Criteria）
-- [ ] **AC-1（设置实时同步）**：修改主题、基线 WPM、高亮尺高度或排版净化行高后，通过 `chrome.storage.onChanged` 在已打开的文章页 HUD 与看板立即响应生效，并提供恢复默认值按钮。
-- [ ] **AC-2（站点规则管理）**：支持按域名与通配路径新增、编辑、删除白名单与黑名单规则，非法空白输入有校验拦截。
-- [ ] **AC-3（备份导入导出零损幂等）**：单测验证导出 JSON 后执行 `MERGE` 导入 0 重复污染、执行 `REPLACE` 100% 精确还原、传入畸形 JSON 被 `zod` 安全拦截且不破坏原库数据；CSV 包含 `\uFEFF` BOM 头且特殊标题转义正确。
-- [ ] **AC-4（全工程收官门禁）**：`pnpm typecheck && pnpm lint && pnpm test && pnpm build` 全部 0 错误通过。
+- [x] **AC-1（设置实时同步）**：修改主题、基线 WPM、高亮尺高度或排版净化行高后，通过 `chrome.storage.onChanged` 在已打开的文章页 HUD 与看板立即响应生效，并提供恢复默认值按钮。
+- [x] **AC-2（站点规则管理）**：支持按域名与通配路径新增、编辑、删除白名单与黑名单规则，非法空白输入有校验拦截。
+- [x] **AC-3（备份导入导出零损幂等）**：单测验证导出 JSON 后执行 `MERGE` 导入 0 重复污染、执行 `REPLACE` 100% 精确还原、传入畸形 JSON 被 `zod` 安全拦截且不破坏原库数据；CSV 包含 `\uFEFF` BOM 头且特殊标题转义正确。
+- [x] **AC-4（全工程收官门禁）**：`pnpm typecheck && pnpm lint && pnpm test && pnpm build` 全部 0 错误通过。
 
 ---
 
 ## 7. Agent 交付收口检查单（Delivery & Writeback Checklist）
-- [ ] 已核对 `FocusReaderBackupPayloadV1` 与 `docs/knowledge/04-data-model-and-storage.md` 完全一致。
-- [ ] 已在 `docs/knowledge/dev-logs/REQ-008-dev-log.md` 写入本次开发交接日志。
-- [ ] 已将本文档顶部 `status` 及 `docs/requirements/REQ-INDEX.md` 中对应状态更新为 `DONE`。
-- [ ] 已按 `docs/standards/01-git-workflow.md` 使用独立 `git worktree`（未在主仓库根目录切换分支）完成规范提交（携带 `[REQ-008]`），变基追平最新 `main` 后通过 `--no-ff` 合并进主仓库 `main`、推送 `origin main` 并清理临时 worktree 与分支。
+- [x] 已核对 `FocusReaderBackupPayloadV1` 与 `docs/knowledge/04-data-model-and-storage.md` 完全一致。
+- [x] 已在 `docs/knowledge/dev-logs/REQ-008-dev-log.md` 写入本次开发交接日志。
+- [x] 已将本文档顶部 `status` 及 `docs/requirements/REQ-INDEX.md` 中对应状态更新为 `DONE`。
+- [x] 已按 `docs/standards/01-git-workflow.md` 使用独立 `git worktree`（未在主仓库根目录切换分支）完成规范提交（携带 `[REQ-008]`），变基追平最新 `main` 后通过 `--no-ff` 合并进主仓库 `main`、推送 `origin main` 并清理临时 worktree 与分支。

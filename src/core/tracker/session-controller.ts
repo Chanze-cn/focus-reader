@@ -19,6 +19,7 @@ import type { AttentionSliceInput, DiagnosticEventInput } from '@/types/storage'
 import { evaluateAttentionTick, ReadingProgress, TICK_INTERVAL_MS } from './attention-machine';
 import { diagnosticEventKey, ReadingDiagnostics } from './diagnostics';
 import { SignalCollector } from './signal-collector';
+import { estimateReadingDurationMs } from '@/core/detector/word-counter';
 import { calculateReadingWpm, calculateRemainingEstimatedMs } from './wpm-calculator';
 
 const HEARTBEAT_INTERVAL_MS = 5_000;
@@ -90,11 +91,13 @@ export class SessionController {
   private pacerRunningSince: number | null = null;
   private pacerRunningMs = 0;
   private pacerTargetWpm: number | null = null;
+  private displayBaselineWpm: number;
 
   constructor(private readonly options: SessionControllerOptions) {
     const { document, article, sessionId, url, triggerMode, baselineWpm, transport } = options;
     if (!document.defaultView) throw new Error('Reading sessions require a browser window');
     this.view = document.defaultView;
+    this.displayBaselineWpm = baselineWpm;
     this.clock = options.now ?? (() => Math.round(performance.timeOrigin + performance.now()));
     this.startedAt = this.lastTickAt = this.lastHeartbeatAt = this.clock();
     this.visible = document.visibilityState === 'visible';
@@ -130,6 +133,12 @@ export class SessionController {
     return this.options.baselineWpm;
   }
 
+  updateDisplayBaseline(baselineWpm: number): void {
+    if (baselineWpm === this.displayBaselineWpm) return;
+    this.displayBaselineWpm = baselineWpm;
+    this.publish();
+  }
+
   setPacerPlayback(targetWpm: number | null): void {
     if (targetWpm !== null && (this.status !== 'ACTIVE' || !this.visible)) return;
     const at = this.now();
@@ -148,14 +157,17 @@ export class SessionController {
       currentState: this.state,
       title: article.title,
       totalWords: article.totalWords,
-      estimatedDurationMs: article.estimatedDurationMs,
+      estimatedDurationMs:
+        this.displayBaselineWpm === baselineWpm
+          ? article.estimatedDurationMs
+          : estimateReadingDurationMs(article.totalWords, this.displayBaselineWpm),
       readWords: counters.readWords,
       progressRatio: counters.progressRatio,
       maxScrollRatio: counters.maxScrollRatio,
       remainingEstimatedMs: calculateRemainingEstimatedMs(
         article.totalWords,
         counters.readWords,
-        baselineWpm,
+        this.displayBaselineWpm,
         currentWpm,
       ),
       elapsedMs: counters.elapsedMs,

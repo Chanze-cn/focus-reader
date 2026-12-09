@@ -1,3 +1,4 @@
+import Dexie from 'dexie';
 import { MAX_PACER_WPM, MIN_PACER_WPM } from '@/core/pacer/pacer-engine';
 import {
   BASELINE_SAMPLE_LIMIT,
@@ -19,7 +20,12 @@ import {
   withSessionWrite,
 } from '@/storage/repositories/session-repo';
 import { isFlickerSession, recomputeDailyStat } from '@/storage/repositories/stats-repo';
-import { adaptBaselineWpm, DEFAULT_USER_SETTINGS, getSettings } from '@/storage/settings-store';
+import {
+  adaptBaselineWpm,
+  DEFAULT_USER_SETTINGS,
+  getHistoryResetAt,
+  getSettings,
+} from '@/storage/settings-store';
 import { ATTENTION_STATES, type ComprehensionScore } from '@/types/domain';
 import type {
   BgResponse,
@@ -184,24 +190,40 @@ function newSession(
   };
 }
 
-async function startSession(payload: SessionStartPayload): Promise<BgResponse<'SESSION_START'>> {
+function trackingResetAt(): Promise<number> {
+  return Dexie.waitFor(getHistoryResetAt());
+}
+
+function predatesHistoryReset(startedAt: number, resetAt: number): boolean {
+  return resetAt > 0 && startedAt <= resetAt;
+}
+
+async function startSession(
+  payload: SessionStartPayload,
+): Promise<BgResponse<'SESSION_START'> | null> {
   const settings = payload.baselineWpmAtStart === undefined ? await getSettings() : undefined;
   const session = await withSessionWrite(async () => {
     const existing = await getSession(payload.sessionId);
-    if (existing) return existing;
-    const started = newSession(payload, settings?.baselineWpm ?? DEFAULT_USER_SETTINGS.baselineWpm);
-    await createSession(started);
+    const started =
+      existing ?? newSession(payload, settings?.baselineWpm ?? DEFAULT_USER_SETTINGS.baselineWpm);
+    if (predatesHistoryReset(started.startedAt, await trackingResetAt())) return null;
+    if (!existing) await createSession(started);
     return started;
   });
+  if (!session) return null;
   return { baselineWpm: session.baselineWpmAtStart, settings: settings ?? (await getSettings()) };
 }
 
 // The caller owns the single transaction covering session counters, slices, events, and the daily row.
 async function applyHeartbeat(
   payload: SessionHeartbeatPayload,
+  resetAt: number,
 ): Promise<ReadingSession | undefined> {
   const { sessionId, counters, sessionStart } = payload;
   let previous = await getSession(sessionId);
+  const startedAt =
+    sessionStart?.startedAt ?? previous?.startedAt ?? Date.now() - counters.elapsedMs;
+  if (predatesHistoryReset(startedAt, resetAt)) return undefined;
   if (!previous) {
     if (!sessionStart) throw new Error('Session metadata is required to recover a missing session');
     // A late retry of a discarded flicker has no meaningful session to restore.
@@ -282,16 +304,16 @@ async function applyHeartbeat(
 
 function persistHeartbeat(payload: SessionHeartbeatPayload): Promise<ReadingSession | undefined> {
   return withSessionWrite(async () => {
-    const session = await applyHeartbeat(payload);
+    const session = await applyHeartbeat(payload, await trackingResetAt());
     if (session && session.status !== 'COMPLETED') await recomputeDailyStat(session.dateKey);
     return session;
   });
 }
 
-async function updateBaseline(): Promise<void> {
+async function updateBaseline(resetAt: number): Promise<void> {
   try {
     const recent = await listRecentSessions(BASELINE_SAMPLE_LIMIT, isBaselineSample);
-    await adaptBaselineWpm((oldWpm) => calculateBaselineWpm(oldWpm, recent));
+    await adaptBaselineWpm((oldWpm) => calculateBaselineWpm(oldWpm, recent), resetAt);
   } catch {
     logger.warn('Could not update the adaptive reading baseline');
   }
@@ -302,8 +324,11 @@ async function rateSession(
   comprehensionScore: ComprehensionScore,
   heartbeat?: SessionHeartbeatPayload,
 ): Promise<number | null> {
-  const { effectiveWpm, baselineChanged } = await withSessionWrite(async () => {
-    const session = heartbeat ? await applyHeartbeat(heartbeat) : await getSession(sessionId);
+  const { effectiveWpm, baselineChanged, resetAt } = await withSessionWrite(async () => {
+    const resetAt = await trackingResetAt();
+    const session = heartbeat
+      ? await applyHeartbeat(heartbeat, resetAt)
+      : await getSession(sessionId);
     if (!session) throw new Error('Reading session does not exist');
     const effectiveWpm = calculateEffectiveWpm(session.focusedWpm, comprehensionScore);
     const changed = session.comprehensionScore !== comprehensionScore;
@@ -311,11 +336,12 @@ async function rateSession(
     if (changed || heartbeat) await recomputeDailyStat(session.dateKey);
     return {
       effectiveWpm,
+      resetAt,
       baselineChanged:
         isBaselineSample(session) !== isBaselineSample({ ...session, comprehensionScore }),
     };
   });
-  if (baselineChanged) await updateBaseline();
+  if (baselineChanged) await updateBaseline(resetAt);
   return effectiveWpm;
 }
 
@@ -324,9 +350,11 @@ async function endSession(payload: SessionEndPayload): Promise<void> {
     const previous = await getSession(payload.sessionId);
     if (previous?.status === 'COMPLETED') return undefined;
     const final = payload.finalHeartbeat;
+    const resetAt = await trackingResetAt();
+    if (!final && previous && predatesHistoryReset(previous.startedAt, resetAt)) return undefined;
     const session =
       final && (previous || final.sessionStart)
-        ? await applyHeartbeat({ ...final, sessionId: payload.sessionId })
+        ? await applyHeartbeat({ ...final, sessionId: payload.sessionId }, resetAt)
         : previous;
     if (!session) return undefined;
     if (isFlickerSession(session)) {
@@ -336,9 +364,9 @@ async function endSession(payload: SessionEndPayload): Promise<void> {
     const endedAt = session.endedAt ?? session.startedAt + session.elapsedMs;
     await updateSession(session.id, { status: 'COMPLETED', endedAt });
     await recomputeDailyStat(session.dateKey);
-    return { ...session, status: 'COMPLETED' as const, endedAt };
+    return { session: { ...session, status: 'COMPLETED' as const, endedAt }, resetAt };
   });
-  if (completed && isBaselineSample(completed)) await updateBaseline();
+  if (completed && isBaselineSample(completed.session)) await updateBaseline(completed.resetAt);
 }
 
 function setBadge(sender: chrome.runtime.MessageSender, text: string): void {
@@ -354,10 +382,13 @@ export async function handleTrackingMessage(
   sender: chrome.runtime.MessageSender,
 ): Promise<TrackingResponse> {
   switch (type) {
-    case 'SESSION_START':
+    case 'SESSION_START': {
       if (!isSessionStart(payload)) break;
+      const data = await startSession(payload);
+      if (!data) return { ok: false, error: '该会话已随阅读历史重置' };
       setBadge(sender, '0%');
-      return { ok: true, data: await startSession(payload) };
+      return { ok: true, data };
+    }
     case 'SESSION_HEARTBEAT': {
       if (!isHeartbeat(payload)) break;
       const session = await persistHeartbeat(payload);

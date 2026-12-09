@@ -12,8 +12,7 @@ function median(values: number[]): number | null {
   return values.length % 2 === 0 ? ((values[middle - 1] ?? upper) + upper) / 2 : upper;
 }
 
-async function summarizeDay(dateKey: string): Promise<CurrentDailyStat> {
-  const sessions = await db.sessions.where('dateKey').equals(dateKey).toArray();
+function summarizeSessions(dateKey: string, sessions: ReadingSession[]): CurrentDailyStat {
   const dailyStat: CurrentDailyStat = {
     dateKey,
     sessionCount: 0,
@@ -40,7 +39,7 @@ async function summarizeDay(dateKey: string): Promise<CurrentDailyStat> {
     dailyStat.totalTabVisibleMs += session.tabVisibleMs;
     dailyStat.totalFocusedMs += session.focusedMs;
     dailyStat.totalRegressions += session.regressionCount;
-    dailyStat.pacerSessionCount += Number(session.isPacerUsed);
+    dailyStat.pacerSessionCount += Number(session.isPacerUsed === true);
     if (session.focusedWpm !== null) focusedSpeeds.push(session.focusedWpm);
     if (session.effectiveWpm !== null) effectiveSpeeds.push(session.effectiveWpm);
   }
@@ -59,6 +58,26 @@ async function summarizeDay(dateKey: string): Promise<CurrentDailyStat> {
     ? Math.round(speedTotal / effectiveSpeeds.length)
     : null;
   return dailyStat;
+}
+
+async function summarizeDay(dateKey: string): Promise<CurrentDailyStat> {
+  return summarizeSessions(dateKey, await db.sessions.where('dateKey').equals(dateKey).toArray());
+}
+
+export async function rebuildAllDailyStats(): Promise<void> {
+  await db.transaction('rw', db.sessions, db.dailyStats, async () => {
+    const byDay = new Map<string, ReadingSession[]>();
+    await db.sessions.each((session) => {
+      const sessions = byDay.get(session.dateKey);
+      if (sessions) sessions.push(session);
+      else byDay.set(session.dateKey, [session]);
+    });
+    const dailyStats = Array.from(byDay, ([dateKey, sessions]) =>
+      summarizeSessions(dateKey, sessions),
+    ).filter(({ sessionCount }) => sessionCount > 0);
+    await db.dailyStats.clear();
+    await db.dailyStats.bulkAdd(dailyStats);
+  });
 }
 
 export function isFlickerSession(

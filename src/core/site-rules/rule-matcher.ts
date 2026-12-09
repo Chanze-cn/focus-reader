@@ -29,14 +29,30 @@ function matchesGlob(value: string, pattern: string): boolean {
   return offset <= end;
 }
 
-function matchesRule(url: URL, pattern: string): boolean {
+function parseRule(
+  pattern: string,
+  defaultProtocol: string,
+): {
+  url: URL;
+  hasPort: boolean;
+} | null {
   const authority = RULE_PATTERN.exec(pattern)?.[1];
-  if (!authority || authority.endsWith(':')) return false;
-
+  if (!authority || authority.endsWith(':')) return null;
   const schemeSpecified = /^https?:\/\//i.test(pattern);
-  const ruleUrl = parseWebUrl(schemeSpecified ? pattern : `${url.protocol}//${pattern}`);
-  if (!ruleUrl || ruleUrl.protocol !== url.protocol) return false;
-  if (/:\d+$/.test(authority) && ruleUrl.port !== url.port) return false;
+  const url = parseWebUrl(schemeSpecified ? pattern : `${defaultProtocol}//${pattern}`);
+  if (!url || !url.hostname.replace(/\.$/, '')) return null;
+  return { url, hasPort: /:\d+$/.test(authority) };
+}
+
+export function isValidSiteRulePattern(pattern: string): boolean {
+  return parseRule(pattern.trim(), 'https:') !== null;
+}
+
+function matchesRule(url: URL, pattern: string): boolean {
+  const parsed = parseRule(pattern, url.protocol);
+  if (!parsed) return false;
+  const { url: ruleUrl, hasPort } = parsed;
+  if (ruleUrl.protocol !== url.protocol || (hasPort && ruleUrl.port !== url.port)) return false;
 
   const hostname = url.hostname.replace(/\.$/, '');
   const ruleHostname = ruleUrl.hostname.replace(/\.$/, '');
