@@ -51,7 +51,7 @@ max_lines_budget: 200
 | **3. 卡顿停滞态** | `STALLED` | 非分心且有微操作，同一主导段停留 `> max(expectedMs * 2.5, 20000ms)` 或 15s 内回读 `>= 2` 次 |
 | **4. 专注阅读态** | `FOCUSED` | 除上述三态外的平稳推进与合理屏内静读；**专注率** `focusRate = focusedMs / max(tabVisibleMs, 1)` |
 | **向上回读事件** | `REGRESSION` | 单次上滚 `>= 140px` 跨 `>= 1` 段且停留 `>= 1500ms`（排除 2s 内直滚页首 `< 100px`），冷却 `3000ms` |
-| **专注 / 原始字速** | `focusedWpm` / `rawWpm` | 门槛：`activeReadingMs >= 20000 && readWords >= 60`；`focusedWpm = round(focusedReadWords / (focusedMs/60000))` |
+| **专注 / 原始字速** | `focusedWpm` / `rawWpm` | 门槛 `activeReadingMs >= 20000 && readWords >= 60`。专注字速以 `max(focusedMs, 10000)` 为分母折算每分钟并取整，限制在 40–1200。原始字速以 `readWords` 和 `activeReadingMs` 计算。 |
 | **有效阅读速度** | `effectiveWpm` (`ewpm`) | `round(focusedWpm * factor)`；理解度 1~5 星系数：`1->0.40, 2->0.60, 3->0.80, 4->0.95, 5->1.00` (`null->1.0`) |
 | **基线滑动更新** | `baselineWpm` | 近 10 篇有效会话（评过分则需 `>=3星`）`focusedWpm` 中位数：`round(0.7*old + 0.3*median)` |
 | **Pacer 训练配速** | `pacerTargetWpm` | 默认推荐 `round(baselineWpm * 1.08)`（`+8%`）；每步时长 `(segWords/targetWpm)*60000 + 句末停顿(250~400ms)` |
@@ -70,9 +70,9 @@ max_lines_budget: 200
 ---
 
 ## 5. 跨端消息总线速查 `<!-- @ai-card: messaging -->`
-- **M1 已注册的 Background 路由**：`PING`（`{ pong: true }`） · `OPEN_DASHBOARD`（复用且聚焦看板 Tab，返回 `tabId`） · `GET_TODAY_SUMMARY`（专注时长、字数、加权专注率、平均有效 WPM）。
-- **CS -> Background**：`SESSION_START` | `SESSION_HEARTBEAT` (每5s/切页/隐藏) | `SESSION_SUBMIT_RATING` | `SESSION_END` (过滤 `<5s && <20字` 闪退噪声) | `OPEN_DASHBOARD` (复用已有看板 Tab)
-- **Popup -> CS / Background**：`GET_ACTIVE_TAB_STATUS` (CS) | `MANUAL_TOGGLE_TRACKING` (CS) | `UPDATE_INPAGE_ASSIST` (CS) | `GET_TODAY_SUMMARY` (BG)
+- **通用 Background 路由**。`PING` 校验连接，`OPEN_DASHBOARD` 复用看板标签，`GET_TODAY_SUMMARY` 汇总当日指标。
+- **CS -> Background**。`SESSION_START` 确定基线，`SESSION_HEARTBEAT` 每 5 秒或状态变化时保存累计计数及未确认增量，`SESSION_SUBMIT_RATING` 更新有效 WPM，`SESSION_END` 含最终增量并丢弃 `<5s && <20字` 的会话。
+- **Popup -> CS / Background**。`GET_ACTIVE_TAB_STATUS` 可由后台转发，`MANUAL_TOGGLE_TRACKING` 直接控制页面会话，`GET_TODAY_SUMMARY` 由后台处理。`UPDATE_INPAGE_ASSIST` 由后续辅助层接入。
 
 ---
 
@@ -91,12 +91,14 @@ max_lines_budget: 200
 | 站点黑白名单匹配 | `src/core/site-rules/rule-matcher.ts#resolveTriggerPolicy` | `tests/core/site-rules/rule-matcher.test.ts` | `KB-04` §2.2, `REQ-002` |
 | 文章检测与正文 DOM 映射 | `src/core/detector/article-detector.ts#detectAndExtractArticle`、`src/core/detector/content-extractor.ts#extractArticleContent` | `tests/core/detector/article-detector.test.ts` | `KB-03` §1, `REQ-002` |
 | 中英混合计字与预估耗时 | `src/core/detector/word-counter.ts` | `tests/core/detector/word-counter.test.ts` | `KB-03` §2, `REQ-002` |
-| 信号采集 & 注意力四态机 & 诊断 | `src/core/tracker/{signal-collector,attention-machine,diagnostics,wpm-calculator,session-controller}.ts` | `tests/core/tracker/*.test.ts` | `KB-03` §3-6, `REQ-003` |
+| 信号采集、注意力四态、诊断与字速 | `src/core/tracker/{signal-collector,attention-machine,diagnostics,wpm-calculator}.ts` | `tests/core/tracker/*.test.ts` | `KB-03` §3-6, `REQ-003` |
+| 页面会话、SPA 轮转与实时快照 | `src/core/tracker/session-controller.ts#SessionController`、`src/messaging/content-handlers.ts#registerContentTracking` | `tests/core/tracker/session-controller.test.ts`、`tests/messaging/content-handlers.test.ts` | `KB-02` §2, `REQ-003` |
 | Pacer 渐进配速调度算法 | `src/core/pacer/pacer-engine.ts` | `tests/core/pacer/pacer-engine.test.ts` | `KB-03` §6.3, `REQ-006` |
 | 看板趋势与耐力分桶统计纯函数 | `src/core/analytics/reading-insights.ts` | `tests/core/analytics/*.test.ts` | `REQ-007` |
 | Dexie v1 / 会话 / 按日汇总 | `src/storage/db.ts`, `src/storage/repositories/*` | `tests/storage/session-repo.test.ts` | `KB-04`, `REQ-001` |
 | 配置 / 站点规则 / JSON 与 CSV 备份 | `src/storage/{settings-store,backup-service}.ts` | `tests/storage/settings-store.test.ts` | `KB-04`, `REQ-001`, `REQ-008` |
 | 跨端通信总线与 BG 路由 | `src/messaging/{bus,handlers}.ts`, `entrypoints/background.ts` | `tests/storage/messaging.test.ts` | `KB-02` §3 |
+| 心跳恢复、诊断更新与原子落库 | `src/messaging/tracking-handlers.ts`、`src/storage/repositories/session-repo.ts#withSessionWrite` | `tests/storage/tracking.test.ts`、`tests/core/tracker/session-controller.test.ts` | `KB-02` §3、`KB-04` §1 |
 | 基础组件 / 三套主题 | `src/ui/primitives/*`, `src/ui/styles/*`, `src/hooks/use-dashboard-theme.ts` | `pnpm build` 与 Chromium 扩展验收 | `STD-04`, `REQ-001` |
 | 页面 Shadow HUD & 理解度自评 | `src/ui/hud/*`, `entrypoints/content.tsx` | `tests/ui/hud/*.test.tsx` | `STD-04` §5.1, `REQ-004` |
 | 高亮尺 & 排版净化 & Pacer 视图 | `src/ui/assist/*` | `tests/ui/assist/*.test.ts` | `STD-04` §5.2, `REQ-006` |

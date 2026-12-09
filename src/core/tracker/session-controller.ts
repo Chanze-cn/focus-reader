@@ -1,0 +1,384 @@
+import type { ArticleDetectionResult } from '@/core/detector/article-detector';
+import type {
+  AttentionState,
+  ComprehensionScore,
+  LiveSessionSnapshot,
+  ParagraphMeta,
+  SessionStatus,
+} from '@/types/domain';
+import type {
+  SessionEndPayload,
+  SessionHeartbeatPayload,
+  SessionStartPayload,
+} from '@/types/messaging';
+import type { AttentionSliceInput, DiagnosticEventInput } from '@/types/storage';
+import { evaluateAttentionTick, ReadingProgress, TICK_INTERVAL_MS } from './attention-machine';
+import { diagnosticEventKey, ReadingDiagnostics } from './diagnostics';
+import { SignalCollector } from './signal-collector';
+import { calculateReadingWpm, calculateRemainingEstimatedMs } from './wpm-calculator';
+
+const HEARTBEAT_INTERVAL_MS = 5_000;
+const STATE_TIME_FIELD = {
+  FOCUSED: 'focusedMs',
+  SKIMMING: 'skimmingMs',
+  STALLED: 'stalledMs',
+  DISTRACTED: 'distractedMs',
+} as const;
+
+interface SessionTransport {
+  start(payload: SessionStartPayload): Promise<unknown>;
+  heartbeat(payload: SessionHeartbeatPayload): Promise<boolean>;
+  end(payload: SessionEndPayload): Promise<unknown>;
+  rate(sessionId: string, score: ComprehensionScore): Promise<boolean>;
+}
+
+interface SessionControllerOptions {
+  document: Document;
+  article: ArticleDetectionResult;
+  sessionId: string;
+  url: string;
+  triggerMode: SessionStartPayload['triggerMode'];
+  baselineWpm: number;
+  transport: SessionTransport;
+  now?: () => number;
+  setInterval?: (callback: () => void, delayMs: number) => number;
+}
+
+export class SessionController {
+  private readonly view: Window;
+  private readonly clock: () => number;
+  private readonly startedAt: number;
+  private readonly startPayload: SessionStartPayload;
+  private readonly progress = new ReadingProgress();
+  private readonly diagnostics = new ReadingDiagnostics();
+  private readonly listeners = new Set<(snapshot: LiveSessionSnapshot) => void>();
+  private readonly visibilityListener = new AbortController();
+  private readonly counters = {
+    elapsedMs: 0,
+    tabVisibleMs: 0,
+    focusedMs: 0,
+    skimmingMs: 0,
+    stalledMs: 0,
+    distractedMs: 0,
+    readWords: 0,
+    focusedReadWords: 0,
+    progressRatio: 0,
+    maxScrollRatio: 0,
+    regressionCount: 0,
+    stallCount: 0,
+    tabSwitchCount: 0,
+  };
+  private readonly pendingDiagnostics = new Map<string, DiagnosticEventInput>();
+  private pendingSlices: AttentionSliceInput[] = [];
+  private draftSlice: AttentionSliceInput | null = null;
+  private awayEvent: DiagnosticEventInput | null = null;
+  private collector: SignalCollector | null = null;
+  private timer: number | undefined;
+  private status: SessionStatus = 'ACTIVE';
+  private state: AttentionState;
+  private visible: boolean;
+  private lastTickAt: number;
+  private lastHeartbeatAt: number;
+  private anchor: ParagraphMeta | null = null;
+  private anchorDwellMs = 0;
+  private comprehensionScore: ComprehensionScore | null = null;
+
+  constructor(private readonly options: SessionControllerOptions) {
+    const { document, article, sessionId, url, triggerMode, baselineWpm, transport } = options;
+    if (!document.defaultView) throw new Error('Reading sessions require a browser window');
+    this.view = document.defaultView;
+    this.clock = options.now ?? (() => Math.round(performance.timeOrigin + performance.now()));
+    this.startedAt = this.lastTickAt = this.lastHeartbeatAt = this.clock();
+    this.visible = document.visibilityState === 'visible';
+    this.state = this.visible ? 'FOCUSED' : 'DISTRACTED';
+    this.startPayload = {
+      sessionId,
+      url,
+      domain: new URL(url).hostname,
+      triggerMode,
+      isPacerUsed: false,
+      startedAt: this.startedAt,
+      baselineWpmAtStart: baselineWpm,
+      title: article.title,
+      totalWords: article.totalWords,
+      cjkCharCount: article.cjkCharCount,
+      latinWordCount: article.latinWordCount,
+      estimatedDurationMs: article.estimatedDurationMs,
+    };
+    this.startSampling();
+    document.addEventListener('visibilitychange', this.onVisibilityChange, {
+      passive: true,
+      signal: this.visibilityListener.signal,
+    });
+    // A later heartbeat carries the same metadata if the worker misses the start.
+    void transport.start(this.startPayload).catch(() => undefined);
+  }
+
+  getSnapshot(): LiveSessionSnapshot {
+    const { article, baselineWpm, sessionId } = this.options;
+    const counters = this.counters;
+    const currentWpm = calculateReadingWpm(counters).focusedWpm;
+    return {
+      sessionId,
+      status: this.status,
+      currentState: this.state,
+      title: article.title,
+      totalWords: article.totalWords,
+      estimatedDurationMs: article.estimatedDurationMs,
+      readWords: counters.readWords,
+      progressRatio: counters.progressRatio,
+      maxScrollRatio: counters.maxScrollRatio,
+      remainingEstimatedMs: calculateRemainingEstimatedMs(
+        article.totalWords,
+        counters.readWords,
+        baselineWpm,
+        currentWpm,
+      ),
+      elapsedMs: counters.elapsedMs,
+      tabVisibleMs: counters.tabVisibleMs,
+      focusedMs: counters.focusedMs,
+      skimmingMs: counters.skimmingMs,
+      stalledMs: counters.stalledMs,
+      distractedMs: counters.distractedMs,
+      focusRate: counters.focusedMs / Math.max(counters.tabVisibleMs, 1),
+      currentWpm,
+      regressionCount: counters.regressionCount,
+      stallCount: counters.stallCount,
+      comprehensionScore: this.comprehensionScore,
+    };
+  }
+
+  subscribeSnapshot(listener: (snapshot: LiveSessionSnapshot) => void): () => void {
+    listener(this.getSnapshot());
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+
+  async submitRating(score: ComprehensionScore): Promise<boolean> {
+    if (!(await this.options.transport.rate(this.options.sessionId, score))) return false;
+    this.comprehensionScore = score;
+    this.publish();
+    return true;
+  }
+
+  pause(): void {
+    if (this.status !== 'ACTIVE') return;
+    const at = this.now();
+    this.advance(at, true);
+    this.finishAwayEvent();
+    this.stopSampling();
+    this.status = 'PAUSED';
+    this.publish();
+    this.sendHeartbeat(at);
+  }
+
+  resume(): void {
+    if (this.status !== 'PAUSED') return;
+    this.lastTickAt = this.now();
+    this.counters.elapsedMs = this.lastTickAt - this.startedAt;
+    this.visible = this.options.document.visibilityState === 'visible';
+    this.state = this.visible ? 'FOCUSED' : 'DISTRACTED';
+    this.status = 'ACTIVE';
+    this.startSampling();
+    this.publish();
+    this.sendHeartbeat(this.lastTickAt);
+  }
+
+  stop(): void {
+    if (this.status === 'COMPLETED') return;
+    const at = this.now();
+    if (this.status === 'ACTIVE') this.advance(at, true);
+    this.counters.elapsedMs = at - this.startedAt;
+    this.finishAwayEvent();
+    this.stopSampling();
+    this.visibilityListener.abort();
+    const { sessionId, ...finalHeartbeat } = this.captureHeartbeat();
+    this.status = 'COMPLETED';
+    this.publish();
+    this.listeners.clear();
+    // Dispatch now, including unacknowledged slices, so pagehide needs no async continuation.
+    void this.options.transport.end({ sessionId, finalHeartbeat }).catch(() => undefined);
+  }
+
+  private now(): number {
+    return Math.max(this.lastTickAt, this.clock());
+  }
+
+  private publish(): void {
+    if (!this.listeners.size) return;
+    const snapshot = this.getSnapshot();
+    for (const listener of this.listeners) listener(snapshot);
+  }
+
+  private startSampling(): void {
+    this.collector = new SignalCollector(
+      this.options.document,
+      this.options.article.paragraphs,
+      this.clock,
+    );
+    const schedule = this.options.setInterval ?? this.view.setInterval.bind(this.view);
+    this.timer = schedule(() => {
+      const at = this.now();
+      const previous = this.state;
+      this.advance(at, false);
+      if (previous !== this.state || at - this.lastHeartbeatAt >= HEARTBEAT_INTERVAL_MS) {
+        this.sendHeartbeat(at);
+      }
+      this.publish();
+    }, TICK_INTERVAL_MS);
+  }
+
+  private stopSampling(): void {
+    this.view.clearInterval(this.timer);
+    this.collector?.dispose();
+    this.collector = null;
+    this.anchor = null;
+    this.anchorDwellMs = 0;
+    this.diagnostics.resetMotion();
+  }
+
+  private onVisibilityChange = (): void => {
+    const visible = this.options.document.visibilityState === 'visible';
+    if (this.status !== 'ACTIVE' || visible === this.visible) return;
+    const at = this.now();
+    this.advance(at, true);
+    this.visible = visible;
+    this.collector?.resetMotion();
+    this.diagnostics.resetMotion();
+    this.anchorDwellMs = 0;
+    this.state = visible ? 'FOCUSED' : 'DISTRACTED';
+    if (visible) {
+      this.finishAwayEvent();
+    } else {
+      this.awayEvent = {
+        type: 'TAB_SWITCH',
+        offsetMs: this.counters.elapsedMs,
+        paragraphIndex: this.anchor?.index ?? null,
+        paragraphPreview: null,
+        durationMs: null,
+      };
+      this.counters.tabSwitchCount += 1;
+      this.queueDiagnostic(this.awayEvent);
+    }
+    this.sendHeartbeat(at);
+    this.publish();
+  };
+
+  private finishAwayEvent(): void {
+    if (!this.awayEvent) return;
+    this.queueDiagnostic({
+      ...this.awayEvent,
+      durationMs: this.counters.elapsedMs - this.awayEvent.offsetMs,
+    });
+    this.awayEvent = null;
+  }
+
+  private advance(at: number, boundary: boolean): void {
+    const start = this.lastTickAt - this.startedAt;
+    const duration = at - this.lastTickAt;
+    if (!this.collector || duration <= 0) return;
+    this.lastTickAt = at;
+    const offset = at - this.startedAt;
+    const sample = this.collector.sample(at);
+    const anchor = this.visible ? sample.anchor : null;
+    this.anchorDwellMs =
+      anchor && anchor.index === this.anchor?.index
+        ? this.anchorDwellMs + duration
+        : anchor
+          ? duration
+          : 0;
+    this.anchor = anchor;
+
+    if (!boundary && this.visible && sample.isWindowFocused) {
+      this.queueDiagnostic(this.diagnostics.observeScroll(offset, sample.scrollY, anchor));
+    }
+    this.state = boundary
+      ? this.state
+      : evaluateAttentionTick(
+          {
+            ...sample,
+            isTabVisible: this.visible,
+            currentViewportExpectedReadMs: this.progress.expectedUnreadMs(sample.visibleParagraphs),
+            currentAnchorParagraphDwellMs: this.anchorDwellMs,
+          },
+          {
+            baselineWpm: this.options.baselineWpm,
+            anchorExpectedReadMs: anchor?.expectedReadMs ?? 0,
+            recentRegressionCount: this.diagnostics.recentRegressionCount(offset),
+          },
+        );
+    if (this.state === 'DISTRACTED') {
+      this.anchorDwellMs = 0;
+      this.diagnostics.resetMotion();
+    }
+    const words = this.progress.advance(sample.visibleParagraphs, this.state, duration);
+    this.queueDiagnostic(this.diagnostics.observeDwell(offset, duration, anchor, this.state));
+    const counters = this.counters;
+    counters.elapsedMs = offset;
+    counters.tabVisibleMs += this.visible ? duration : 0;
+    counters[STATE_TIME_FIELD[this.state]] += duration;
+    counters.readWords += words;
+    counters.focusedReadWords += this.state === 'FOCUSED' ? words : 0;
+    counters.progressRatio = Math.min(
+      1,
+      counters.readWords / Math.max(this.options.article.totalWords, 1),
+    );
+    if (this.visible)
+      counters.maxScrollRatio = Math.max(counters.maxScrollRatio, sample.maxScrollRatio);
+    counters.regressionCount = this.diagnostics.regressionCount;
+    counters.stallCount = this.diagnostics.stallCount;
+    if (this.draftSlice?.state === this.state && this.draftSlice.endOffsetMs === start) {
+      this.draftSlice.endOffsetMs = offset;
+      this.draftSlice.wordsReadDelta += words;
+    } else {
+      this.sealSlice();
+      this.draftSlice = {
+        state: this.state,
+        startOffsetMs: start,
+        endOffsetMs: offset,
+        wordsReadDelta: words,
+      };
+    }
+  }
+
+  private queueDiagnostic(event: DiagnosticEventInput | null): void {
+    if (event) this.pendingDiagnostics.set(diagnosticEventKey(event), event);
+  }
+
+  private sealSlice(): void {
+    if (!this.draftSlice) return;
+    this.pendingSlices.push(this.draftSlice);
+    this.draftSlice = null;
+  }
+
+  private captureHeartbeat(): SessionHeartbeatPayload {
+    this.sealSlice();
+    return {
+      sessionId: this.options.sessionId,
+      sessionStart: this.startPayload,
+      status: this.status === 'PAUSED' ? 'PAUSED' : 'ACTIVE',
+      counters: { ...this.counters },
+      newSlices: [...this.pendingSlices],
+      newDiagnostics: [...this.pendingDiagnostics.values()],
+    };
+  }
+
+  private sendHeartbeat(at: number): void {
+    this.lastHeartbeatAt = at;
+    const payload = this.captureHeartbeat();
+    void this.options.transport
+      .heartbeat(payload)
+      .then((confirmed) => {
+        if (!confirmed) return;
+        const through = payload.newSlices.at(-1)?.endOffsetMs ?? 0;
+        this.pendingSlices = this.pendingSlices.filter((slice) => slice.endOffsetMs > through);
+        for (const event of payload.newDiagnostics) {
+          const key = diagnosticEventKey(event);
+          if (this.pendingDiagnostics.get(key) === event) this.pendingDiagnostics.delete(key);
+        }
+      })
+      .catch(() => undefined);
+  }
+}

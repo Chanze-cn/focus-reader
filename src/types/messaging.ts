@@ -15,8 +15,27 @@ export interface OpenDashboardPayload {
   sessionId?: string;
 }
 
+export type SessionStartPayload = {
+  sessionId: string;
+  startedAt?: number;
+  baselineWpmAtStart?: number;
+} & Pick<
+  ReadingSession,
+  | 'url'
+  | 'title'
+  | 'domain'
+  | 'totalWords'
+  | 'cjkCharCount'
+  | 'latinWordCount'
+  | 'estimatedDurationMs'
+  | 'triggerMode'
+  | 'isPacerUsed'
+>;
+
 export interface SessionHeartbeatPayload {
   sessionId: string;
+  sessionStart?: SessionStartPayload;
+  status?: 'ACTIVE' | 'PAUSED';
   counters: Pick<
     ReadingSession,
     | 'elapsedMs'
@@ -30,9 +49,15 @@ export interface SessionHeartbeatPayload {
     | 'maxScrollRatio'
     | 'regressionCount'
     | 'stallCount'
-  >;
+  > &
+    Partial<Pick<ReadingSession, 'focusedReadWords' | 'tabSwitchCount'>>;
   newSlices: AttentionSliceInput[];
   newDiagnostics: DiagnosticEventInput[];
+}
+
+export interface SessionEndPayload {
+  sessionId: string;
+  finalHeartbeat?: Omit<SessionHeartbeatPayload, 'sessionId'>;
 }
 
 interface BgMessageMap {
@@ -40,18 +65,7 @@ interface BgMessageMap {
   OPEN_DASHBOARD: { payload: OpenDashboardPayload; response: { tabId: number } };
   GET_TODAY_SUMMARY: { payload: EmptyPayload; response: TodaySummary };
   SESSION_START: {
-    payload: { sessionId: string } & Pick<
-      ReadingSession,
-      | 'url'
-      | 'title'
-      | 'domain'
-      | 'totalWords'
-      | 'cjkCharCount'
-      | 'latinWordCount'
-      | 'estimatedDurationMs'
-      | 'triggerMode'
-      | 'isPacerUsed'
-    >;
+    payload: SessionStartPayload;
     response: { baselineWpm: number; settings: UserSettings };
   };
   SESSION_HEARTBEAT: { payload: SessionHeartbeatPayload; response: null };
@@ -60,12 +74,13 @@ interface BgMessageMap {
     response: { effectiveWpm: number | null };
   };
   SESSION_END: {
-    payload: { sessionId: string; finalHeartbeat?: Omit<SessionHeartbeatPayload, 'sessionId'> };
+    payload: SessionEndPayload;
     response: null;
   };
+  GET_ACTIVE_TAB_STATUS: { payload: EmptyPayload; response: ActiveTabStatus };
 }
 
-interface ActiveTabStatus {
+export interface ActiveTabStatus {
   isArticle: boolean;
   snapshot: LiveSessionSnapshot | null;
   assist: InPageAssistState;

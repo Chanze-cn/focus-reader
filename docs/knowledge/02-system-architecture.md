@@ -62,17 +62,18 @@ flowchart TB
 
 `REQ-001` 在 `entrypoints/content.tsx` 通过 `createShadowRootUi` 挂载空容器 `fr-reading-ui`，由 WXT 在上下文失效时卸载。`shadow-ui.css` 经 `cssInjectionMode: 'ui'` 进入 Shadow DOM，容器默认空置隐藏。
 
-`REQ-002` 提供 `resolveTriggerPolicy` 与 `detectAndExtractArticle`。两者由 `REQ-003` 接入下述页面生命周期，使用 `isArticle` 判定是否启动会话。
+`src/messaging/content-handlers.ts#registerContentTracking` 将 `resolveTriggerPolicy` 与 `detectAndExtractArticle` 接入页面生命周期。检测成功后创建 `SessionController`，以 1 秒 Tick 更新快照并通过消息总线持久化。Popup 可以直接查询页面状态，或经后台转发至当前激活标签页。
 
 现代知识网站（如掘金、知乎、Medium、Notion、GitHub Docs、语雀）大量采用单页应用（SPA，`pushState` / `replaceState`）切页。Content Script 必须支持无刷新切页生命周期管理：
 
 1. **初始触发时机**：`runAt: 'document_idle'`。先通过 `rule-matcher.ts` 检查当前 URL 是否命中黑名单：
    - 策略为 **`BLOCK`** 或 **`MANUAL_WAIT`** 时等待 Popup 的手动开启消息。
    - 策略为 **`FORCE_ALLOW`** 或 **`AUTO`** 时，延迟 `600ms` 等待正文渲染后运行检测器。白名单或显式手动开启时传入 `forceManual: true`。
-   - 若初始正文未加载完，启动一个最长 `8 秒` 的轻量 `MutationObserver` 二次检测兜底，超时仍非文章页则自动断开观察器进入静默待命。
-2. **SPA URL 变更监听**：监听 WXT 的 `wxt:locationchange` 事件（或拦截 URL pathname + search 显著变更，忽略页内 `#hash` 锚点跳转）：
-   - 当检测到真实页面切换时，携带 `finalHeartbeat` 发送旧会话的 `SESSION_END`，销毁旧段落 `IntersectionObserver`，重置状态机，并对新页面重新执行文章检测流程。
-3. **标签页关闭与隐藏兜底**：监听 `visibilitychange`（变为 `hidden` 时立即发送一次心跳并将状态切入 `DISTRACTED`）与 `pagehide`（立即发送最终增量数据 `SESSION_END`）。
+   - 若初始正文未加载完，启动最多 8 秒的 `MutationObserver`，每 500ms 至多重测一次。检测成功、超时、切页或上下文销毁时断开观察器。
+2. **SPA URL 变更监听**。监听 WXT 的 `wxt:locationchange` 与 Chromium Navigation API 的 `currententrychange`，以生效后的 pathname 和 search 比较页面地址，忽略 `#hash`。
+   - 确认切换后立即发送携带 `finalHeartbeat` 的 `SESSION_END`，断开旧段落观察器并检测新页面。
+3. **标签页关闭与隐藏**。标签隐藏时进入 `DISTRACTED` 并立即发心跳，恢复可见时写回离开时长。`pagehide` 直接提交未确认增量，往返缓存恢复时重新检测。
+4. **暂停与恢复**。暂停时结算并同步已采集数据，停用段落观察和采样。恢复时重新采样，注意力切片保留暂停间隔。
 
 ---
 
@@ -80,24 +81,24 @@ flowchart TB
 
 所有跨端通信统一定义在 `src/types/messaging.ts`，采用判别联合类型（Discriminated Unions），每条消息格式为 `{ type: MessageType, payload: ... }`，统一返回 `{ ok: true, data: T } | { ok: false, error: string }`。
 
-`src/messaging/bus.ts` 提供 `sendToBackground` 和 `sendToTab`。`entrypoints/background.ts` 在 Service Worker 启动时同步注册 `registerBackgroundHandlers`。M1 支持 `PING`、`OPEN_DASHBOARD` 和 `GET_TODAY_SUMMARY`，会话与页面控制路由按后续需求接入。
+`src/messaging/bus.ts` 提供 `sendToBackground` 和 `sendToTab`。`entrypoints/background.ts` 在 Service Worker 启动时同步注册 `registerBackgroundHandlers`。会话路由由 `src/messaging/tracking-handlers.ts` 处理，写入会话、合并切片、更新诊断和重算日汇总共用一个 IndexedDB 事务。
 
 ### 3.1 Content Script -> Background 消息字典
 
 | `type` 枚举值 | 触发时机 | `payload` 核心字段 | Background 处理职责 |
 | :--- | :--- | :--- | :--- |
 | `PING` | 检查后台通信是否可用 | `{}` | 返回 `{ pong: true }`。 |
-| `SESSION_START` | 识别为文章页（或手动开启）并提取字数后 | `{ sessionId, url, title, domain, totalWords, cjkCharCount, latinWordCount, estimatedDurationMs, triggerMode, isPacerUsed }` | 在 IndexedDB `sessions` 表创建 `ACTIVE` 会话记录，返回当前用户最新 `baselineWpm` 与个人配置；更新插件图标角标。 |
-| `SESSION_HEARTBEAT` | 会话活跃期间每 **5 秒** 一次，或状态切换/页面隐藏时 | `{ sessionId, counters: { elapsedMs, tabVisibleMs, focusedMs, skimmingMs, stalledMs, distractedMs, readWords, progressRatio, maxScrollRatio, regressionCount, stallCount }, newSlices: AttentionSliceInput[], newDiagnostics: DiagnosticEventInput[] }` | 幂等更新 `sessions` 表最新累计指标，批量追加/合并 `attentionSlices` 与 `diagnosticEvents`，同步更新 `dailyStats` 当日汇总。 |
-| `SESSION_SUBMIT_RATING` | 用户点击读后 1~5 星理解度自评 | `{ sessionId, comprehensionScore: 1\|2\|3\|4\|5 }` | 计算最终 `effectiveWpm` 写入 `sessions` 表，并触发 `baselineWpm` 滑动更新重算。 |
-| `SESSION_END` | SPA 切页、主动结束或 `pagehide` | `{ sessionId, finalHeartbeat?: ... }` | 刷入最后一批缓冲切片，将会话 `status` 置为 `COMPLETED`（若有效阅读满 15 秒）或清理无效瞬时闪退空记录（`< 5 秒` 且 `readWords < 20`）。 |
+| `SESSION_START` | 自动识别或手动开启 | `SessionStartPayload` 含会话 ID、文章元数据、触发策略、开始时间与基线快照 | 幂等创建 `ACTIVE` 会话，返回会话基线与用户设置，设置进度角标。 |
+| `SESSION_HEARTBEAT` | 活跃期间每 5 秒、注意力变化、暂停/恢复或可见性变化 | `SessionHeartbeatPayload` 含累计计数、状态、切片和诊断增量及可选 `sessionStart` | 幂等更新会话、切片、诊断和当日汇总。服务工作线程缺少会话行时可由启动元数据及累计计数补建。 |
+| `SESSION_SUBMIT_RATING` | 提交 1–5 星理解度 | `{ sessionId, comprehensionScore: 1\|2\|3\|4\|5 }` | 更新 `effectiveWpm` 及当日汇总。已结束会话的基线样本资格变化时重算基线。 |
+| `SESSION_END` | SPA 切页、主动结束或 `pagehide` | `{ sessionId, finalHeartbeat?: Omit<SessionHeartbeatPayload, 'sessionId'> }` | 刷入最后一批增量，关闭角标。仅当 `elapsedMs < 5000 && readWords < 20` 时清理会话，其余置为 `COMPLETED` 并按资格更新基线。 |
 | `OPEN_DASHBOARD` | 用户从 Popup 或页面 HUD 打开看板 | `{ route?: string, sessionId?: string }` | 串行查找并复用当前扩展的 `dashboard.html` 标签页。显式提供参数时更新查询字符串，无参数时聚焦现有看板。返回 `{ tabId }`。 |
 
 ### 3.2 Popup -> Content Script（或 Background）控制指令字典
 
 | `type` 枚举值 | 发送目标 | `payload` 核心字段 | 接收端行为 |
 | :--- | :--- | :--- | :--- |
-| `GET_ACTIVE_TAB_STATUS` | Content Script | `{}` | 返回当前页面检测状态（是否为文章页、当前实时 `SessionSnapshot`、辅助工具开关状态）。 |
+| `GET_ACTIVE_TAB_STATUS` | Content Script 或 Background 转发 | `{}` | 返回文章识别结果、`LiveSessionSnapshot` 和辅助工具状态。 |
 | `MANUAL_TOGGLE_TRACKING` | Content Script | `{ action: 'START' \| 'PAUSE' \| 'RESUME' \| 'STOP' }` | 在未自动识别的网页强制启动阅读追踪，或暂停/恢复当前追踪。 |
 | `UPDATE_INPAGE_ASSIST` | Content Script | `{ rulerEnabled?: boolean, cleanTypographyEnabled?: boolean, pacerEnabled?: boolean, pacerTargetWpm?: number, hudCollapsed?: boolean }` | 实时切换当前页面 Shadow DOM 内的高亮尺、排版净化、Pacer 配速器开关与目标速度。 |
 | `GET_TODAY_SUMMARY` | Background | `{}` | 返回 `{ dateKey, totalFocusedMs, totalReadWords, avgFocusRate, avgEffectiveWpm }`。有效 WPM 取当日非空样本的算术平均值并取整，无有效速度样本时返回 `null`。 |

@@ -1,4 +1,5 @@
 import { createShadowRootUi, defineContentScript } from '#imports';
+import { registerContentTracking } from '@/messaging/content-handlers';
 import { createLogger } from '@/utils/logger';
 import '@/ui/styles/shadow-ui.css';
 
@@ -9,6 +10,7 @@ export default defineContentScript({
   runAt: 'document_idle',
   cssInjectionMode: 'ui',
   async main(ctx) {
+    registerContentTracking(ctx);
     try {
       const ui = await createShadowRootUi(ctx, {
         name: 'fr-reading-ui',
@@ -23,7 +25,7 @@ export default defineContentScript({
       const syncFullscreen = (): void => {
         ui.shadowHost.hidden = document.fullscreenElement !== null;
       };
-      ctx.addEventListener(document, 'fullscreenchange', syncFullscreen);
+      ctx.addEventListener(document, 'fullscreenchange', syncFullscreen, { passive: true });
       syncFullscreen();
       ui.mount();
     } catch {

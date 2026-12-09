@@ -21,6 +21,24 @@ export function listSessionsByDate(dateKey: string): Promise<ReadingSession[]> {
   return db.sessions.where('dateKey').equals(dateKey).sortBy('startedAt');
 }
 
+export function withSessionWrite<T>(write: () => Promise<T>): Promise<T> {
+  return db.transaction(
+    'rw',
+    db.sessions,
+    db.attentionSlices,
+    db.diagnosticEvents,
+    db.dailyStats,
+    write,
+  );
+}
+
+export function listRecentSessions(
+  limit: number,
+  eligible: (session: ReadingSession) => boolean,
+): Promise<ReadingSession[]> {
+  return db.sessions.orderBy('startedAt').reverse().filter(eligible).limit(limit).toArray();
+}
+
 export async function updateSession(
   id: string,
   patch: Partial<Omit<ReadingSession, 'id'>>,
@@ -34,23 +52,16 @@ export async function updateSession(
 }
 
 export async function deleteSession(id: string): Promise<boolean> {
-  return db.transaction(
-    'rw',
-    db.sessions,
-    db.attentionSlices,
-    db.diagnosticEvents,
-    db.dailyStats,
-    async () => {
-      const session = await db.sessions.get(id);
-      if (!session) return false;
+  return withSessionWrite(async () => {
+    const session = await db.sessions.get(id);
+    if (!session) return false;
 
-      await db.attentionSlices.where('sessionId').equals(id).delete();
-      await db.diagnosticEvents.where('sessionId').equals(id).delete();
-      await db.sessions.delete(id);
-      await recomputeDailyStat(session.dateKey);
-      return true;
-    },
-  );
+    await db.attentionSlices.where('sessionId').equals(id).delete();
+    await db.diagnosticEvents.where('sessionId').equals(id).delete();
+    await db.sessions.delete(id);
+    await recomputeDailyStat(session.dateKey);
+    return true;
+  });
 }
 
 export function listAttentionSlices(sessionId: string): Promise<AttentionSlice[]> {
@@ -115,15 +126,20 @@ export async function appendDiagnosticEvents(
     await assertSessionExists(sessionId);
     const identity = (event: DiagnosticEventInput): string =>
       `${event.type}:${event.offsetMs}:${event.paragraphIndex}`;
-    const seen = new Set((await listDiagnosticEvents(sessionId)).map(identity));
-    const unseen: DiagnosticEvent[] = [];
+    const stored = new Map(
+      (await listDiagnosticEvents(sessionId)).map((event) => [identity(event), event]),
+    );
+    const changed = new Map<string, DiagnosticEvent>();
     for (const event of events) {
       const key = identity(event);
-      if (seen.has(key)) continue;
-      seen.add(key);
-      unseen.push({ ...event, sessionId });
+      const previous = changed.get(key) ?? stored.get(key);
+      if (!previous) {
+        changed.set(key, { ...event, sessionId });
+      } else if (event.durationMs !== null && event.durationMs > (previous.durationMs ?? -1)) {
+        changed.set(key, { ...previous, durationMs: event.durationMs });
+      }
     }
-    await db.diagnosticEvents.bulkAdd(unseen);
+    await db.diagnosticEvents.bulkPut([...changed.values()]);
   });
 }
 

@@ -98,6 +98,16 @@ export function updateSettings(patch: Partial<UserSettings>): Promise<UserSettin
   });
 }
 
+export function adaptBaselineWpm(calculate: (previous: number) => number): Promise<void> {
+  return writeLocal(async (local) => {
+    const settings = await getSettings();
+    if (!settings.autoAdaptBaseline) return;
+    const baselineWpm = calculate(settings.baselineWpm);
+    if (baselineWpm !== settings.baselineWpm)
+      await local.set({ [SETTINGS_KEY]: { ...settings, baselineWpm } });
+  });
+}
+
 export function subscribeSettings(cb: (settings: UserSettings) => void): () => void {
   const event = globalThis.chrome?.storage?.onChanged;
   const onChange = (changes: Record<string, chrome.storage.StorageChange>, area: string): void => {

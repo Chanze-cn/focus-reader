@@ -28,7 +28,7 @@ flowchart LR
 | :--- | :---: | :---: | :---: | :--- | :--- |
 | **REQ-001** | M1 | P0 | `DONE` | 无 | [`REQ-001-project-scaffold.md`](./REQ-001-project-scaffold.md)<br>WXT + React 19 + TS + Tailwind + Dexie 脚手架、设计 Token、数据库与消息总线基建 |
 | **REQ-002** | M2 | P0 | `DONE` | `REQ-001` | [`REQ-002-article-detector-and-parser.md`](./REQ-002-article-detector-and-parser.md)<br>智能文章页检测、正文段落提取、中英混合计字（代码块降权）、预估耗时与站点规则匹配 |
-| **REQ-003** | M2 | P0 | `READY` | `REQ-002` | [`REQ-003-attention-tracking-engine.md`](./REQ-003-attention-tracking-engine.md)<br>行为信号被动采集、视口段落覆盖进度、注意力四态状态机、回读/卡顿诊断与 5s 心跳存储闭环 |
+| **REQ-003** | M2 | P0 | `DONE` | `REQ-002` | [`REQ-003-attention-tracking-engine.md`](./REQ-003-attention-tracking-engine.md)<br>行为信号被动采集、视口段落覆盖进度、注意力四态状态机、回读/卡顿诊断与 5s 心跳存储闭环 |
 | **REQ-004** | M2 | P0 | `READY` | `REQ-003` | [`REQ-004-inpage-reading-hud.md`](./REQ-004-inpage-reading-hud.md)<br>Shadow DOM 隔离的顶部 3px 状态进度条、清爽胶囊 HUD 浮窗与读后 1-5 星理解度自评微卡片 |
 | **REQ-005** | M2 | P0 | `READY` | `REQ-003` | [`REQ-005-popup-and-site-rules.md`](./REQ-005-popup-and-site-rules.md)<br>360px Popup 快捷面板（本页实时数据、手动开启/暂停、站点黑白名单快捷开关、今日简报） |
 | **REQ-006** | M3 | P1 | `READY` | `REQ-004` | [`REQ-006-reading-assist-and-pacer.md`](./REQ-006-reading-assist-and-pacer.md)<br>视觉减负辅助（Reading Ruler 高亮尺、防串行可逆排版净化）与循序渐进 Pacer 配速引导训练器 |
