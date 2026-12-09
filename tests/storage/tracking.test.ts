@@ -134,6 +134,27 @@ describe('background reading sessions', () => {
     expect(await getDailyStat(day)).toMatchObject({ totalReadWords: 80 });
   });
 
+  it('should preserve Pacer training across legacy and stale pulses, including missing-session recovery', async () => {
+    expect((await pulse({ ...heartbeat, pacerTargetWpm: 238 })).ok).toBe(true);
+    const newer = {
+      ...heartbeat,
+      counters: { ...heartbeat.counters, elapsedMs: 25_000 },
+      newSlices: [],
+    };
+    expect((await pulse(newer)).ok).toBe(true);
+    expect((await pulse({ ...heartbeat, pacerTargetWpm: 300 })).ok).toBe(true);
+    expect(await getSession(start.sessionId)).toMatchObject({
+      isPacerUsed: true,
+      pacerTargetWpm: 238,
+    });
+    expect(await getDailyStat(day)).toMatchObject({ pacerSessionCount: 1 });
+    expect((await pulse({ ...newer, pacerTargetWpm: 258 })).ok).toBe(true);
+    expect(await getSession(start.sessionId)).toMatchObject({
+      isPacerUsed: true,
+      pacerTargetWpm: 258,
+    });
+  });
+
   it('should complete a session once, learn the baseline, and recompute effective WPM after a rating', async () => {
     await sendToBackground({ type: 'SESSION_START', payload: start });
     expect((await pulse(heartbeat)).ok).toBe(true);
@@ -218,6 +239,9 @@ describe('background reading sessions', () => {
       { ...heartbeat, sessionStart: { ...start, url: 'file:///private/doc.html' } },
       { ...heartbeat, sessionStart: { ...start, url: 'https://user:pass@reading.test/' } },
       { ...heartbeat, counters: { ...heartbeat.counters, tabVisibleMs: -1 } },
+      { ...heartbeat, pacerTargetWpm: 801 },
+      { ...heartbeat, pacerTargetWpm: 79 },
+      { ...heartbeat, pacerTargetWpm: 237.5 },
       { ...heartbeat, newSlices: [{ ...heartbeat.newSlices[0], state: 'UNKNOWN' }] },
       {
         ...heartbeat,

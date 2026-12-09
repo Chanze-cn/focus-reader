@@ -3,7 +3,7 @@ doc_id: KB-04
 title: 本地数据模型与持久化存储规范
 status: ACTIVE
 last_updated: 2026-12-09
-related_reqs: [REQ-001, REQ-002, REQ-003, REQ-004, REQ-005, REQ-007, REQ-008]
+related_reqs: [REQ-001, REQ-002, REQ-003, REQ-004, REQ-005, REQ-006, REQ-007, REQ-008]
 ---
 
 # 04. 本地数据模型与持久化存储规范（Data Model & Storage Schema）
@@ -82,6 +82,8 @@ export interface ReadingSession {
   pacerTargetWpm: number | null;     // 使用 Pacer 时的目标配速
 }
 ```
+
+当会话在可见且活跃的页面内累计实际播放 Pacer 超过 15 秒时，后续心跳及最终心跳携带可选 `pacerTargetWpm`，取最近一次实际播放的目标速度。后台在同一事务内将 `isPacerUsed` 置为 `true`，更新 `pacerTargetWpm` 及 `dailyStats.pacerSessionCount`。没有配速字段的旧心跳沿用原训练标记。查询历史训练会话可按日期取样后读取 `isPacerUsed` 与 `pacerTargetWpm`。
 
 ---
 

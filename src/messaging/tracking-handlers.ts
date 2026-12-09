@@ -1,3 +1,4 @@
+import { MAX_PACER_WPM, MIN_PACER_WPM } from '@/core/pacer/pacer-engine';
 import {
   BASELINE_SAMPLE_LIMIT,
   calculateBaselineWpm,
@@ -119,6 +120,11 @@ function isHeartbeat(payload: unknown): payload is SessionHeartbeatPayload {
     COUNTER_KEYS.every((key) => nonnegative(counters[key])) &&
     (counters.focusedReadWords === undefined || nonnegative(counters.focusedReadWords)) &&
     (counters.tabSwitchCount === undefined || nonnegative(counters.tabSwitchCount)) &&
+    (payload.pacerTargetWpm === undefined ||
+      (typeof payload.pacerTargetWpm === 'number' &&
+        Number.isInteger(payload.pacerTargetWpm) &&
+        payload.pacerTargetWpm >= MIN_PACER_WPM &&
+        payload.pacerTargetWpm <= MAX_PACER_WPM)) &&
     (payload.status === undefined || payload.status === 'ACTIVE' || payload.status === 'PAUSED') &&
     Array.isArray(payload.newSlices) &&
     payload.newSlices.every(isSlice) &&
@@ -265,6 +271,10 @@ async function applyHeartbeat(
     regressionCount: counters.regressionCount,
     stallCount: counters.stallCount,
     tabSwitchCount,
+    ...(payload.pacerTargetWpm !== undefined && {
+      isPacerUsed: true,
+      pacerTargetWpm: payload.pacerTargetWpm,
+    }),
   };
   await updateSession(sessionId, update);
   return { ...previous, ...update };

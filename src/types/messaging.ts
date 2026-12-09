@@ -36,6 +36,7 @@ export type SessionStartPayload = {
 export interface SessionHeartbeatPayload {
   sessionId: string;
   sessionStart?: SessionStartPayload;
+  pacerTargetWpm?: number;
   status?: 'ACTIVE' | 'PAUSED';
   counters: Pick<
     ReadingSession,

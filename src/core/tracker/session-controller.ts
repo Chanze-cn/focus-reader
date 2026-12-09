@@ -1,4 +1,5 @@
 import type { ArticleDetectionResult } from '@/core/detector/article-detector';
+import { PACER_TRAINING_THRESHOLD_MS } from '@/core/pacer/pacer-engine';
 import type {
   AttentionState,
   ComprehensionScore,
@@ -86,6 +87,9 @@ export class SessionController {
   private anchorDwellMs = 0;
   private comprehensionScore: ComprehensionScore | null = null;
   private ratingEffectiveWpm: number | null = null;
+  private pacerRunningSince: number | null = null;
+  private pacerRunningMs = 0;
+  private pacerTargetWpm: number | null = null;
 
   constructor(private readonly options: SessionControllerOptions) {
     const { document, article, sessionId, url, triggerMode, baselineWpm, transport } = options;
@@ -116,6 +120,22 @@ export class SessionController {
     });
     // A later heartbeat carries the same metadata if the worker misses the start.
     void transport.start(this.startPayload).catch(() => undefined);
+  }
+
+  get article(): { rootElement: HTMLElement | null; paragraphs: readonly ParagraphMeta[] } {
+    return this.options.article;
+  }
+
+  get baselineWpm(): number {
+    return this.options.baselineWpm;
+  }
+
+  setPacerPlayback(targetWpm: number | null): void {
+    if (targetWpm !== null && (this.status !== 'ACTIVE' || !this.visible)) return;
+    const at = this.now();
+    if (this.pacerRunningSince !== null) this.pacerRunningMs += at - this.pacerRunningSince;
+    this.pacerRunningSince = targetWpm === null ? null : at;
+    if (targetWpm !== null) this.pacerTargetWpm = targetWpm;
   }
 
   getSnapshot(): LiveSessionSnapshot {
@@ -192,6 +212,7 @@ export class SessionController {
     this.finishAwayEvent();
     this.stopSampling();
     this.status = 'PAUSED';
+    this.setPacerPlayback(null);
     this.publish();
     this.sendHeartbeat(at);
   }
@@ -216,6 +237,7 @@ export class SessionController {
     this.finishAwayEvent();
     this.stopSampling();
     this.visibilityListener.abort();
+    this.setPacerPlayback(null);
     const { sessionId, ...finalHeartbeat } = this.captureHeartbeat();
     this.status = 'COMPLETED';
     this.publish();
@@ -274,6 +296,7 @@ export class SessionController {
     if (visible) {
       this.finishAwayEvent();
     } else {
+      this.setPacerPlayback(null);
       this.awayEvent = {
         type: 'TAB_SWITCH',
         offsetMs: this.counters.elapsedMs,
@@ -377,8 +400,11 @@ export class SessionController {
 
   private captureHeartbeat(): SessionHeartbeatPayload {
     this.sealSlice();
+    const runningMs = this.pacerRunningSince === null ? 0 : this.now() - this.pacerRunningSince;
+    const trained = this.pacerRunningMs + runningMs > PACER_TRAINING_THRESHOLD_MS;
     return {
       sessionId: this.options.sessionId,
+      ...(trained && this.pacerTargetWpm !== null && { pacerTargetWpm: this.pacerTargetWpm }),
       sessionStart: this.startPayload,
       status: this.status === 'PAUSED' ? 'PAUSED' : 'ACTIVE',
       counters: { ...this.counters },

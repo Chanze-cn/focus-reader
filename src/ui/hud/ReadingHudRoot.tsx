@@ -6,6 +6,11 @@ import {
   useSyncExternalStore,
   type ReactElement,
 } from 'react';
+import { calculateRecommendedPacerWpm, clampPacerWpm } from '@/core/pacer/pacer-engine';
+import { usePacerPlayback, type PacerSession } from '@/hooks/use-pacer-playback';
+import { useCleanTypography } from '@/ui/assist/clean-typography';
+import { PacerControls, PacerOverlay } from '@/ui/assist/PacerOverlay';
+import { ReadingRuler, RulerHeightControl } from '@/ui/assist/ReadingRuler';
 import type { SessionController } from '@/core/tracker/session-controller';
 import { sendToBackground } from '@/messaging/bus';
 import type { InPageControls } from '@/messaging/inpage-controls';
@@ -20,10 +25,16 @@ const POST_READ_PROGRESS = 0.85;
 const POST_READ_BOTTOM_FOCUS_MS = 30_000;
 const DARK_QUERY = '(prefers-color-scheme: dark)';
 
-type HudSession = Pick<
-  SessionController,
-  'getSnapshot' | 'subscribeSnapshot' | 'pause' | 'resume' | 'submitRating' | 'effectiveWpmAtRating'
->;
+type HudSession = PacerSession &
+  Pick<
+    SessionController,
+    | 'getSnapshot'
+    | 'subscribeSnapshot'
+    | 'pause'
+    | 'resume'
+    | 'submitRating'
+    | 'effectiveWpmAtRating'
+  >;
 
 interface ReadingHudRootProps {
   controller: HudSession | null;
@@ -63,7 +74,26 @@ function ReadingHudSession({
   const [error, setError] = useState('');
   const prompted = useRef(false);
   const closePrompt = useCallback(() => setPrompt(null), []);
+  const [rulerHeightOverride, setRulerHeightOverride] = useState<number>();
+  const rulerHeightPx = rulerHeightOverride ?? settings.rulerHeightPx;
+  const { rootElement } = controller.article;
+  const cleanTypographyActive =
+    assist.cleanTypographyEnabled && !fullscreen && snapshot.status !== 'COMPLETED';
+  const pacerSuspended = fullscreen || snapshot.status !== 'ACTIVE';
+  const targetWpm = clampPacerWpm(
+    assist.pacerTargetWpm ??
+      calculateRecommendedPacerWpm(controller.baselineWpm, settings.pacerStepIncrementRatio),
+  );
+  const pacer = usePacerPlayback({
+    controller,
+    controls,
+    enabled: assist.pacerEnabled && snapshot.status !== 'COMPLETED',
+    targetWpm,
+    autoScroll: settings.pacerAutoScroll,
+    suspended: pacerSuspended,
+  });
 
+  useCleanTypography(rootElement, cleanTypographyActive, settings);
   useEffect(() => controller.subscribeSnapshot(setSnapshot), [controller]);
 
   const readyToRate =
@@ -120,6 +150,10 @@ function ReadingHudSession({
   const state = snapshot.status === 'PAUSED' ? 'DISTRACTED' : snapshot.currentState;
   return (
     <div className="fr-hud tabular-nums" data-theme={theme} data-state={state} hidden={fullscreen}>
+      {assist.rulerEnabled && !fullscreen && (
+        <ReadingRuler heightPx={rulerHeightPx} dimOpacity={settings.rulerDimOpacity} />
+      )}
+      {assist.pacerEnabled && <PacerOverlay ref={pacer.overlay} />}
       {settings.showTopProgressBar && (
         <TopProgressBar
           progressRatio={snapshot.progressRatio}
@@ -148,6 +182,28 @@ function ReadingHudSession({
                 else controller.pause();
               }}
               onAssistChange={controls.updateAssist}
+              assistOptions={
+                <>
+                  {assist.rulerEnabled && (
+                    <RulerHeightControl
+                      heightPx={rulerHeightPx}
+                      onHeightChange={setRulerHeightOverride}
+                    />
+                  )}
+                  {assist.pacerEnabled && (
+                    <PacerControls
+                      targetWpm={targetWpm}
+                      mode={pacer.mode}
+                      suspended={pacerSuspended}
+                      onAdjustWpm={(delta) =>
+                        controls.updateAssist({ pacerTargetWpm: clampPacerWpm(targetWpm + delta) })
+                      }
+                      onTogglePause={pacer.togglePause}
+                      onRestart={pacer.restart}
+                    />
+                  )}
+                </>
+              }
               onDockChange={dock}
               onProgressBarToggle={() =>
                 void saveSettings({ showTopProgressBar: !settings.showTopProgressBar })
