@@ -87,6 +87,7 @@ max_lines_budget: 200
 - **四态语义色**：`FOCUSED` 薄荷青 `#0D9488 / #14B8A6` · `SKIMMING` 天蓝 `#0284C7 / #38BDF8` · `STALLED` 温和琥珀 `#D97706 / #F59E0B` · `DISTRACTED` 静谧灰 `#94A3B8`
 - **复盘色带**：专注、扫读和卡顿复用 `--fr-hud-*`。分心使用 `--fr-timeline-distracted`（浅色 `#CBD5E1`，深色沿用分心状态色）。
 - **组件形态**：看板卡片 `rounded-xl` (`12px`) + `1px` 细边框**无阴影**；Popup 固定宽 `360px`；顶部进度条高 `3px`；胶囊 HUD 高 `32px`，极简圆环 `28px`，详情抽屉宽 `272px`。
+- **控件美学红线（`STD-04` §4.1）**：禁用裸原生 `<select>` / `<input type="checkbox">` / `<input type="file">` / `window.confirm()`；短枚举用 `SegmentedControl`，长列表用自定义 `Select`，范围参数用 `Slider`，高危确认用温和琥珀 `ConfirmDialog`，状态回馈用柔底 `AlertBanner`。
 
 ---
 
