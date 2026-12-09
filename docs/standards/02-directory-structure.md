@@ -81,7 +81,7 @@ focus-reader/
 │   │   │   ├── tokens.css           # 全局设计系统 CSS 变量（色彩、圆角、阴影、排版）
 │   │   │   ├── tailwind.css         # Popup / Dashboard 使用的 Tailwind 入口样式
 │   │   │   └── shadow-ui.css        # Content Script Shadow DOM 专用隔离样式
-│   │   ├── primitives/              # 通用无业务原子组件（Button, Switch, Badge, Card, Tooltip, Slider, Tabs）
+│   │   ├── primitives/              # 通用无业务原子组件（Button, Switch, Badge, Card, ProgressBar, SegmentedControl, Select, Slider, ConfirmDialog, AlertBanner）
 │   │   ├── hud/                     # 页面内嵌阅读进度条、胶囊浮窗、读后理解度自评卡片组件
 │   │   ├── assist/                  # 页面视觉辅助组件（ReadingRuler 高亮尺、CleanTypography 净化控制器、PacerOverlay）
 │   │   ├── popup/                   # Popup 面板业务组件

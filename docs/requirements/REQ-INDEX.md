@@ -17,7 +17,8 @@ flowchart LR
     R5 --> R8["REQ-008\n个性化设置、站点规则管理与数据导入导出"]
     R7 --> R8
     R8 --> R9["REQ-009\n核心引擎与 MV3 会话生命周期加固"]
-    R9 --> R10["REQ-010\n页面/Popup/看板交互精修与正式版收口"]
+    R9 --> R10["REQ-010\n页面/Popup/看板交互行为与口径精修"]
+    R10 --> R11["REQ-011\n全端 UI 组件清爽升级与 v1.0.0 收口"]
 ```
 
 > **并行开发提示**：当 `REQ-003` 完成后，`REQ-004`、`REQ-005`、`REQ-007` 互不阻塞，既可以按编号串行交给单个 Agent 稳步推进，也可以开启分支交给多个 Agent 并行开发！
@@ -37,7 +38,8 @@ flowchart LR
 | **REQ-007** | M4 | P0 | `DONE` | `REQ-003` | [`REQ-007-analytics-dashboard.md`](./REQ-007-analytics-dashboard.md)<br>内置全屏分析看板（总览指标、单篇专注时间轴色带、回读/卡顿热点诊断、WPM/EWPM 成长曲线） |
 | **REQ-008** | M5 | P1 | `DONE` | `REQ-005`, `REQ-007` | [`REQ-008-settings-and-data-backup.md`](./REQ-008-settings-and-data-backup.md)<br>个性化阅读基线与主题设置、站点黑白名单完整管理页、本地 JSON 备份导入导出与 CSV 导出 |
 | **REQ-009** | M6 | P0 | `READY` | `REQ-008` | [`REQ-009-core-engine-and-lifecycle-hardening.md`](./REQ-009-core-engine-and-lifecycle-hardening.md)<br>正文提取防误杀、进度分母修正、MV3 关页/僵尸会话收口、纯扫读防污染、10s 微活动窗与正文级滚动深度 |
-| **REQ-010** | M6 | P1 | `READY` | `REQ-009` | [`REQ-010-inpage-popup-dashboard-ux-polish.md`](./REQ-010-inpage-popup-dashboard-ux-polish.md)<br>Pacer/高亮尺快捷键防滚屏、Pacer 折叠态与回看恢复、高亮尺持久化、Popup 四态同步、看板周期 EWPM 与正式版收口 |
+| **REQ-010** | M6 | P1 | `READY` | `REQ-009` | [`REQ-010-inpage-popup-dashboard-ux-polish.md`](./REQ-010-inpage-popup-dashboard-ux-polish.md)<br>Pacer/高亮尺快捷键防滚屏、Pacer 折叠态与回看恢复、高亮尺持久化、Popup 四态同步与看板周期 EWPM |
+| **REQ-011** | M6 | P1 | `READY` | `REQ-010` | [`REQ-011-ui-components-and-visual-polish.md`](./REQ-011-ui-components-and-visual-polish.md)<br>全端替换裸原生 select/checkbox/file/confirm、主题图标与色卡切换、Slider 滑块与高亮尺预览、日历联动与 v1.0.0 正式版收口 |
 
 ---
 
@@ -63,3 +65,4 @@ flowchart LR
   - 执行 `REQ-008`：`请阅读项目根目录的 AGENTS.md，并严格按其流程读取和执行 docs/requirements/REQ-008-settings-and-data-backup.md 的开发任务。`
   - 执行 `REQ-009`：`请阅读项目根目录的 AGENTS.md，并严格按其流程读取和执行 docs/requirements/REQ-009-core-engine-and-lifecycle-hardening.md 的开发任务。`
   - 执行 `REQ-010`：`请阅读项目根目录的 AGENTS.md，并严格按其流程读取和执行 docs/requirements/REQ-010-inpage-popup-dashboard-ux-polish.md 的开发任务。`
+  - 执行 `REQ-011`：`请阅读项目根目录的 AGENTS.md，并严格按其流程读取和执行 docs/requirements/REQ-011-ui-components-and-visual-polish.md 的开发任务。`

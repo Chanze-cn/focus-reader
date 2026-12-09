@@ -1,6 +1,6 @@
 ---
 req_id: REQ-010
-title: "页面阅读辅助交互、Popup 四态同步、看板周期指标精修与正式版收口"
+title: "页面阅读辅助交互、Popup 四态同步与看板周期指标精修"
 milestone: M6
 priority: P1
 status: READY
@@ -19,7 +19,7 @@ created_at: 2026-12-09
 updated_at: 2026-12-09
 ---
 
-# REQ-010：页面阅读辅助交互、Popup 四态同步、看板周期指标精修与正式版收口
+# REQ-010：页面阅读辅助交互、Popup 四态同步与看板周期指标精修
 
 > **一句话交给 AI Agent 执行的提示词**：
 > `请阅读项目根目录的 AGENTS.md，并严格按其流程读取和执行 docs/requirements/REQ-010-inpage-popup-dashboard-ux-polish.md 的开发任务。`
@@ -27,13 +27,12 @@ updated_at: 2026-12-09
 ---
 
 ## 1. 需求背景与目标（Background & Goal）
-- **解决什么问题**：在完成 `REQ-008`（设置与备份）与 `REQ-009`（底层引擎与生命周期加固）后，用户真实阅读交互链路仍有 5 项体验短板与发版收口项待打磨：
+- **解决什么问题**：在完成 `REQ-008`（设置与备份，已内置 `zod` 校验与 `?route`/`?tab` 设置路由兼容）与 `REQ-009`（底层引擎与生命周期加固）后，用户真实阅读交互链路仍有 4 项核心行为与口径短板待打磨：
   1. Pacer 按 `Space` 暂停会同时触发浏览器默认整屏下翻，Reading Ruler 按方向键会同步滚屏；
   2. HUD 默认折叠态下开启 Pacer 缺乏状态反馈，上滚进入 `review` 回看暂停后无提示且按 `Space` 无响应；
   3. HUD 调节高亮尺高度不持久化；打开 Popup 查看自己统计超过 3 秒反将阅读页判分心，且 Popup 徽章硬编码 `阅读中` 未反映真实四态；
-  4. 看板总览「当前有效阅读速度」仅取周期最后一天单日值，30/90 天周期下极易受单篇异常值拉偏；且看板打开时需触发僵尸会话清理并允许删除超期失活会话；
-  5. 需统一核验 `REQ-008` 合入后的设置页路由（`?route=settings`）、`zod` 备份校验闭环与正式发版版本号。
-- **本需求交付后的核心效果**：全面打通页面 HUD / Pacer / Reading Ruler / Popup / 看板的顺手交互体验，完成全仓规范一致性核验与正式版本号升级（`v1.0.0` / `v1.1.0`）。
+  4. 看板总览「当前有效阅读速度」仅取周期最后一天单日值，30/90 天周期下极易受单篇异常值拉偏；且看板打开时需触发僵尸会话清理并允许删除超期失活会话。
+- **本需求交付后的核心效果**：全面打通页面 HUD / Pacer / Reading Ruler / Popup / 看板的顺手交互行为与周期统计口径（视觉组件美学升级与 `v1.0.0` 发版收口由后续 `REQ-011` 承接）。
 
 ---
 
@@ -54,14 +53,10 @@ updated_at: 2026-12-09
 4. **看板总览周期 EWPM 稳定化与失活会话清理入口（`src/core/analytics/reading-insights.ts`、`src/ui/dashboard/OverviewTab.tsx`、`src/ui/dashboard/SessionDetailPanel.tsx`、`src/storage/repositories/analytics-repo.ts`）**：
    - `summarizeOverview` 将 `effectiveWpm` 从“取周期最后一日单日值”改为**周期内所有有效日 `medianEffectiveWpm` 的中位数**；`OverviewTab` 对应副文案同步更新为「周期内 EWPM 中位数」。
    - 看板查询初始化时幂等触发一次 `reconcileStaleActiveSessions()`；`SessionDetailPanel` 对已结算或已超期失活的会话允许确认删除。
-5. **正式版收口核验（`package.json`、`entrypoints/dashboard/App.tsx`、`src/storage/backup-service.ts`）**：
-   - 核验 `REQ-008` 合入后的设置页直达路由统一支持 `?route=settings`（若存在 `?tab=settings` 旧链接则统一为 `?route=settings` 或做兼容解析）。
-   - 核验 `REQ-008` 备份导入是否已通过 `zod` 强校验（如尚未安装/接入 `zod`，则安装 `zod` 并补齐 `backup-service.ts` Schema 强校验与单测）。
-   - 按 `STD-01` §4 语义化版本规范推进 `package.json` 版本号（若仍为 `0.0.1` 则升级为 `1.0.0`；若 `REQ-008` 已升为 `1.0.0` 则升级为 `1.1.0`），并完成全仓文档漂移核验。
-
 ### 2.2 本期不包含（Out-of-Scope）
 - 不改动底层正文提取、四态状态机转移公式与 `tabs.onRemoved` 后台存储逻辑（已由 `REQ-009` 完成）。
-- 不新增 PDF 阅读、仿生阅读、周报卡片等 V1.1+ 新功能需求（留待 `REQ-011 ~ REQ-013`）。
+- 不改造全站原子表单组件（自定义 `Select` / `SegmentedControl` / `Slider` / `ConfirmDialog` / `AlertBanner`）、看板顶栏布局与 `v1.0.0` 版本号发版收口（均归属 `REQ-011`，保持单需求粒度适中与 `ZONE-CONTRACT` 写锁清晰）。
+- 不新增 PDF 阅读、仿生阅读、周报卡片等 V1.1+ 新功能需求（留待 `REQ-012 ~ REQ-014`）。
 
 ---
 
@@ -109,9 +104,8 @@ export function summarizeOverview(days: readonly DailyStat[]): OverviewMetrics;
 | 修改 | `src/ui/popup/ActiveTabCard.tsx`、`src/ui/primitives/Badge.tsx` | 徽章映射四态文案与语义色 |
 | 修改 | `src/core/analytics/reading-insights.ts`、`src/ui/dashboard/OverviewTab.tsx` | 总览 EWPM 改为周期中位数并同步副文案 |
 | 修改 | `src/storage/repositories/analytics-repo.ts`、`src/ui/dashboard/SessionDetailPanel.tsx` | 看板初始化清理僵尸会话并允许删除失活会话 |
-| 核验/修改 | `package.json`、`entrypoints/dashboard/App.tsx`、`src/storage/backup-service.ts` | 统一 `?route=settings`、核验 `zod` 备份校验、升级正式版本号 |
 | 扩展测试 | `tests/ui/assist/reading-shortcuts.test.ts`、`tests/ui/hud/ReadingHudRoot.test.tsx`、`tests/ui/popup/App.test.tsx`、`tests/core/analytics/reading-insights.test.ts`、`tests/ui/dashboard/App.test.tsx` | 补充快捷键 `preventDefault`、Pacer 回看恢复、高亮尺持久化、Popup 四态与周期 EWPM 单测 |
-| 修改文档 | `docs/standards/03-coding-standards.md`、`docs/knowledge/{00-AI-CHEATSHEET,03-attention-and-wpm-engine}.md`、`docs/roadmap/DEVELOPMENT-PLAN.md` | 同步快捷键规范、总览口径与发版状态 |
+| 修改文档 | `docs/standards/03-coding-standards.md`、`docs/knowledge/{00-AI-CHEATSHEET,03-attention-and-wpm-engine}.md` | 同步快捷键规范与总览统计口径 |
 
 ---
 
@@ -127,7 +121,7 @@ export function summarizeOverview(days: readonly DailyStat[]): OverviewMetrics;
 
 - [ ] **AC-1（快捷键零滚动冲突）**：单测验证 Pacer 开启后按 `Space` 调用 `preventDefault()` 且切换暂停/继续，在 `review` 态按 `Space` 从当前段重新开始；高亮尺仅响应 `Alt+↑/↓` 并调用 `preventDefault()`；在 `<input>`/`<textarea>`/`[contenteditable]` 内所有按键均不被拦截。
 - [ ] **AC-2（HUD 与 Popup 交互闭环）**：折叠态胶囊可见 Pacer 状态，回看暂停展示「从此段继续」轻提示；高亮尺高度调整防抖持久化；Popup 徽章准确反映四态与暂停，打开 Popup 轮询期间不误判页面分心。
-- [ ] **AC-3（看板周期口径与收口）**：总览 EWPM 采用周期中位数且单测覆盖单日/多日/空样本边界；设置页直达 `?route=settings` 正常，`zod` 备份校验与正式版本号核验无误。
+- [ ] **AC-3（看板周期口径与僵尸清理）**：总览 EWPM 采用周期中位数且单测覆盖单日/多日/空样本边界；看板初始化清理超期僵尸会话且详情页允许删除失活会话。
 - [ ] **AC-4（全工程交付门禁）**：`pnpm typecheck && pnpm lint && pnpm test && pnpm build` 全部 0 错误通过。
 
 ---
