@@ -1,0 +1,55 @@
+# FocusReader（清读）可执行需求总索引表（REQ-INDEX）
+
+本表汇总项目全部标准化需求文档及其当前执行状态、前置依赖与 **可直接复制给任何 AI Agent 的一句话开发提示词**。
+
+---
+
+## 1. 需求依赖拓扑图（Execution Dependency Graph）
+
+```mermaid
+flowchart LR
+    R1["REQ-001\n工程脚手架与存储/通信基建"] --> R2["REQ-002\n文章识别、正文提取与中英计字"]
+    R2 --> R3["REQ-003\n注意力四态引擎、回读诊断与心跳持久化"]
+    R3 --> R4["REQ-004\n页面清爽阅读进度条 HUD 与理解度自评"]
+    R3 --> R5["REQ-005\nPopup 快捷控制台与站点黑白名单"]
+    R4 --> R6["REQ-006\n阅读障碍辅助(高亮尺/净化)与 Pacer 配速训练"]
+    R3 --> R7["REQ-007\n全屏专注力复盘、诊断与长期提速看板"]
+    R5 --> R8["REQ-008\n个性化设置、站点规则管理与数据导入导出"]
+    R7 --> R8
+```
+
+> **并行开发提示**：当 `REQ-003` 完成后，`REQ-004`、`REQ-005`、`REQ-007` 互不阻塞，既可以按编号串行交给单个 Agent 稳步推进，也可以开启分支交给多个 Agent 并行开发！
+
+---
+
+## 2. 需求状态总览看板
+
+| 需求编号 | 里程碑 | 优先级 | 当前状态 | 前置依赖 | 需求文档链接与核心目标 |
+| :--- | :---: | :---: | :---: | :--- | :--- |
+| **REQ-001** | M1 | P0 | `READY` | 无 | [`REQ-001-project-scaffold.md`](./REQ-001-project-scaffold.md)<br>WXT + React 19 + TS + Tailwind + Dexie 脚手架、设计 Token、数据库与消息总线基建 |
+| **REQ-002** | M2 | P0 | `READY` | `REQ-001` | [`REQ-002-article-detector-and-parser.md`](./REQ-002-article-detector-and-parser.md)<br>智能文章页检测、正文段落提取、中英混合计字（代码块降权）、预估耗时与站点规则匹配 |
+| **REQ-003** | M2 | P0 | `READY` | `REQ-002` | [`REQ-003-attention-tracking-engine.md`](./REQ-003-attention-tracking-engine.md)<br>行为信号被动采集、视口段落覆盖进度、注意力四态状态机、回读/卡顿诊断与 5s 心跳存储闭环 |
+| **REQ-004** | M2 | P0 | `READY` | `REQ-003` | [`REQ-004-inpage-reading-hud.md`](./REQ-004-inpage-reading-hud.md)<br>Shadow DOM 隔离的顶部 3px 状态进度条、清爽胶囊 HUD 浮窗与读后 1-5 星理解度自评微卡片 |
+| **REQ-005** | M2 | P0 | `READY` | `REQ-003` | [`REQ-005-popup-and-site-rules.md`](./REQ-005-popup-and-site-rules.md)<br>360px Popup 快捷面板（本页实时数据、手动开启/暂停、站点黑白名单快捷开关、今日简报） |
+| **REQ-006** | M3 | P1 | `READY` | `REQ-004` | [`REQ-006-reading-assist-and-pacer.md`](./REQ-006-reading-assist-and-pacer.md)<br>视觉减负辅助（Reading Ruler 高亮尺、防串行可逆排版净化）与循序渐进 Pacer 配速引导训练器 |
+| **REQ-007** | M4 | P0 | `READY` | `REQ-003` | [`REQ-007-analytics-dashboard.md`](./REQ-007-analytics-dashboard.md)<br>内置全屏分析看板（总览指标、单篇专注时间轴色带、回读/卡顿热点诊断、WPM/EWPM 成长曲线） |
+| **REQ-008** | M5 | P1 | `READY` | `REQ-005`, `REQ-007` | [`REQ-008-settings-and-data-backup.md`](./REQ-008-settings-and-data-backup.md)<br>个性化阅读基线与主题设置、站点黑白名单完整管理页、本地 JSON 备份导入导出与 CSV 导出 |
+
+---
+
+## 3. 一句话驱动 Agent 开发快捷指令清单（即拷即用）
+
+- **通用自动顺延指令（推荐每次开新对话直接发这一句）**：
+  ```text
+  请阅读 AGENTS.md 与 docs/requirements/REQ-INDEX.md，找出当前第一个前置依赖已完成且状态为 READY 的需求文档，严格按 AGENTS.md 的 6 阶段规范完成开发、测试验证、知识库回写与 Git 提交。
+  ```
+
+- **指定单需求指令模板**：
+  - 执行 `REQ-001`：`请阅读项目根目录的 AGENTS.md，并严格按其流程读取和执行 docs/requirements/REQ-001-project-scaffold.md 的开发任务。`
+  - 执行 `REQ-002`：`请阅读项目根目录的 AGENTS.md，并严格按其流程读取和执行 docs/requirements/REQ-002-article-detector-and-parser.md 的开发任务。`
+  - 执行 `REQ-003`：`请阅读项目根目录的 AGENTS.md，并严格按其流程读取和执行 docs/requirements/REQ-003-attention-tracking-engine.md 的开发任务。`
+  - 执行 `REQ-004`：`请阅读项目根目录的 AGENTS.md，并严格按其流程读取和执行 docs/requirements/REQ-004-inpage-reading-hud.md 的开发任务。`
+  - 执行 `REQ-005`：`请阅读项目根目录的 AGENTS.md，并严格按其流程读取和执行 docs/requirements/REQ-005-popup-and-site-rules.md 的开发任务。`
+  - 执行 `REQ-006`：`请阅读项目根目录的 AGENTS.md，并严格按其流程读取和执行 docs/requirements/REQ-006-reading-assist-and-pacer.md 的开发任务。`
+  - 执行 `REQ-007`：`请阅读项目根目录的 AGENTS.md，并严格按其流程读取和执行 docs/requirements/REQ-007-analytics-dashboard.md 的开发任务。`
+  - 执行 `REQ-008`：`请阅读项目根目录的 AGENTS.md，并严格按其流程读取和执行 docs/requirements/REQ-008-settings-and-data-backup.md 的开发任务。`

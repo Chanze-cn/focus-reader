@@ -1,0 +1,222 @@
+---
+doc_id: KB-04
+title: 本地数据模型与持久化存储规范
+status: ACTIVE
+last_updated: 2026-12-09
+related_reqs: [REQ-001, REQ-003, REQ-005, REQ-007, REQ-008]
+---
+
+# 04. 本地数据模型与持久化存储规范（Data Model & Storage Schema）
+
+本规范定义 `FocusReader` 的全部持久化表结构与配置数据结构。
+- **高频时序与会话历史数据**：存储于插件同源 `IndexedDB`（数据库名：`FocusReaderDB`，基于 `Dexie.js` 封装于 `src/storage/db.ts`）。
+- **用户偏好设置与网站黑白名单规则**：存储于 `chrome.storage.local`（封装于 `src/storage/settings-store.ts`），以便 Content Script、Popup、Background、Dashboard 四端零延迟直接读取并借助 `chrome.storage.onChanged` 实时同步。
+
+---
+
+## 1. IndexedDB (`Dexie.js`) 表结构规范（Schema Version 1）
+
+### 1.1 Dexie 索引声明（`src/storage/db.ts`）
+
+```typescript
+db.version(1).stores({
+  sessions: 'id, url, domain, status, startedAt, dateKey, isPacerUsed',
+  attentionSlices: '++id, sessionId, [sessionId+startOffsetMs], state',
+  diagnosticEvents: '++id, sessionId, type, [sessionId+type]',
+  dailyStats: 'dateKey',
+});
+```
+
+---
+
+### 1.2 表 1：`sessions`（单次阅读会话主表）
+
+```typescript
+export type SessionStatus = 'ACTIVE' | 'PAUSED' | 'COMPLETED';
+export type TriggerMode = 'AUTO' | 'MANUAL' | 'WHITELIST';
+
+export interface ReadingSession {
+  id: string;                        // UUID v4
+  url: string;                       // 去除无意义 tracking query 后的规范化 URL
+  title: string;                     // 页面文章标题
+  domain: string;                    // 站点域名（如 'juejin.cn', 'medium.com'）
+  dateKey: string;                   // 本地自然日 'YYYY-MM-DD'（用于按日高速聚合）
+  startedAt: number;                 // 会话开始 Unix 毫秒时间戳
+  endedAt: number | null;            // 会话结束时间戳（ACTIVE 时为最后一次心跳时间）
+  status: SessionStatus;
+  triggerMode: TriggerMode;
+
+  // 文章字数与预估基线快照
+  totalWords: number;                // 全文标准字数（WordUnits）
+  cjkCharCount: number;              // 中文/CJK 字符数
+  latinWordCount: number;            // 英文/拉丁单词数
+  baselineWpmAtStart: number;        // 开始阅读时的个人基线 WPM 快照
+  estimatedDurationMs: number;       // 预估专注读完耗时（毫秒）
+
+  // 实际耗时与四态时长拆解
+  elapsedMs: number;                 // 自然流逝总跨度
+  tabVisibleMs: number;              // 页面处于前台可见的总停留时长
+  focusedMs: number;                 // 专注阅读态累计毫秒
+  skimmingMs: number;                // 快速扫读态累计毫秒
+  stalledMs: number;                 // 卡顿停滞态累计毫秒
+  distractedMs: number;              // 失焦/发呆分心态累计毫秒
+  focusRate: number;                 // focusedMs / max(tabVisibleMs, 1)，保留 4 位小数 (0~1)
+
+  // 阅读进度与速度指标
+  readWords: number;                 // 已有效阅读覆盖字数
+  focusedReadWords: number;          // 纯 FOCUSED 状态期间推进的字数
+  progressRatio: number;             // 真实阅读覆盖率 (0~1)
+  maxScrollRatio: number;            // 滚动条到达的最深位置比例 (0~1)
+  rawWpm: number | null;             // 原始阅读速度（未达最低有效门槛时为 null）
+  focusedWpm: number | null;         // 专注阅读速度
+  comprehensionScore: 1 | 2 | 3 | 4 | 5 | null; // 读后理解度自评
+  effectiveWpm: number | null;       // 折算理解度后的有效阅读速度 (EWPM)
+
+  // 诊断与训练标记
+  regressionCount: number;           // 向上回读总次数
+  stallCount: number;                // 段落卡顿热点总次数
+  tabSwitchCount: number;            // 阅读中途切出标签页次数
+  isPacerUsed: boolean;              // 本次会话是否使用了 Pacer 配速训练
+  pacerTargetWpm: number | null;     // 使用 Pacer 时的目标配速
+}
+```
+
+---
+
+### 1.3 表 2：`attentionSlices`（注意力时间轴游程切片表）
+
+为避免每读 1 秒就写一行记录导致数据库膨胀，采用 **游程合并（Run-Length Encoding, RLE）**：只要连续每秒状态未发生改变，就延长最后一条切片的 `endOffsetMs` 并累加 `wordsReadDelta`；仅在 `AttentionState` 切换时新建一条切片。
+
+```typescript
+export interface AttentionSlice {
+  id?: number;                       // 自增主键
+  sessionId: string;                 // 外键关联 ReadingSession.id
+  startOffsetMs: number;             // 相对 session.startedAt 的起始偏移毫秒（从 0 开始）
+  endOffsetMs: number;               // 相对 session.startedAt 的结束偏移毫秒
+  state: 'FOCUSED' | 'SKIMMING' | 'STALLED' | 'DISTRACTED';
+  wordsReadDelta: number;            // 该时间段内推进的已读字数
+}
+```
+
+---
+
+### 1.4 表 3：`diagnosticEvents`（阅读障碍与分心诊断明细表）
+
+记录单篇阅读过程中每一次回读、长难段落卡顿或切出分心的具体时间点与位置，供全屏看板「单篇深度复盘」在时间轴上打点定位。
+
+```typescript
+export type DiagnosticEventType = 'REGRESSION' | 'STALL' | 'TAB_SWITCH';
+
+export interface DiagnosticEvent {
+  id?: number;                       // 自增主键
+  sessionId: string;                 // 外键关联 ReadingSession.id
+  offsetMs: number;                  // 发生时刻相对 session.startedAt 的偏移毫秒
+  type: DiagnosticEventType;
+  paragraphIndex: number | null;     // 关联正文段落序号（TAB_SWITCH 可为离开时所在段落）
+  paragraphPreview: string | null;   // 脱敏截断的段落前 48 字摘要（辅助用户回忆在哪句话卡住了）
+  durationMs: number | null;         // 针对 STALL 卡顿持续时长，或 TAB_SWITCH 切出离开时长
+}
+```
+
+---
+
+### 1.5 表 4：`dailyStats`（按日预聚合指标表）
+
+每次 `SESSION_HEARTBEAT` / `SESSION_END` / `SESSION_SUBMIT_RATING` 更新会话后，由 `stats-repo.ts` 同步重算当日（`dateKey`）汇总行，使全屏看板加载 90 天成长曲线与热力图达到 `< 15ms` 瞬开体验。
+
+```typescript
+export interface DailyStat {
+  dateKey: string;                   // 主键 'YYYY-MM-DD'
+  sessionCount: number;              // 当日有效阅读篇数
+  completedCount: number;            // 读完（progressRatio >= 0.85）的篇数
+  totalReadWords: number;            // 当日累计有效阅读字数
+  totalTabVisibleMs: number;         // 当日累计页面停留毫秒
+  totalFocusedMs: number;            // 当日累计专注毫秒
+  avgFocusRate: number;              // 当日加权平均专注率 (0~1)
+  medianFocusedWpm: number | null;   // 当日有效会话专注 WPM 中位数
+  medianEffectiveWpm: number | null; // 当日有效阅读速度 EWPM 中位数
+  totalRegressions: number;          // 当日总回读次数
+  regressionsPer1kWords: number;     // 每千字平均回读率（衡量阅读流畅度改善的核心指标！）
+  pacerSessionCount: number;         // 当日使用 Pacer 训练的次数
+}
+```
+
+> **亮点指标提示**：`regressionsPer1kWords`（每千字回读次数）是衡量阅读障碍与注意力分散是否在日常训练中好转的黄金归一化指标——随着视觉辅助与配速训练持续进行，该数值呈下降趋势即代表阅读流畅度显著提升！
+
+---
+
+## 2. `chrome.storage.local` 配置与站点规则模型
+
+存储键统一收敛为两个顶层命名空间键：`fr_user_settings` 与 `fr_site_rules`。
+
+### 2.1 `UserSettings`（键名：`fr_user_settings`）
+
+```typescript
+export interface UserSettings {
+  schemaVersion: 1;
+  theme: 'light' | 'warm-paper' | 'dark' | 'system';
+
+  // 阅读能力与目标基线
+  baselineWpm: number;               // 默认 220
+  autoAdaptBaseline: boolean;        // 默认 true（根据近期中位数自动平滑调整）
+  dailyFocusGoalMinutes: number;     // 每日专注阅读目标分钟数，默认 30
+  minArticleWords: number;           // 自动激活文章页的最低字数阈值，默认 300
+
+  // 页面 HUD 偏好
+  defaultTriggerMode: 'AUTO' | 'MANUAL_ONLY'; // 默认 'AUTO'
+  showTopProgressBar: boolean;       // 默认 true
+  hudDefaultPosition: 'bottom-right' | 'top-right' | 'bottom-left'; // 默认 'bottom-right'
+  hudDefaultCollapsed: boolean;      // 默认 true（极简胶囊单行态）
+  enablePostReadRatingPrompt: boolean; // 阅读进度 >= 85% 时温和弹出理解度自评，默认 true
+
+  // 阅读障碍视觉减负与 Pacer 默认偏好
+  rulerDefaultEnabled: boolean;      // 默认 false（按需开启或记忆开关）
+  rulerHeightPx: number;             // 高亮尺聚焦带高度，默认 36 (范围 24~96)
+  rulerDimOpacity: number;           // 非聚焦区柔和遮罩浓度，默认 0.08 (范围 0~0.35)
+  cleanTypographyDefaultEnabled: boolean; // 默认 false
+  cleanLineHeight: number;           // 净化模式行高，默认 1.8 (范围 1.5~2.2)
+  cleanLetterSpacingEm: number;      // 净化模式字距，默认 0.025 (范围 0~0.08)
+  pacerStepIncrementRatio: number;   // 配速训练相比基线默认提速比，默认 0.08 (+8%)
+  pacerAutoScroll: boolean;          // Pacer 到达视口下沿时自动平滑滚屏，默认 true
+}
+```
+
+### 2.2 `SiteRule`（键名：`fr_site_rules`）
+
+支持按域名（如 `zhihu.com`）或路径前缀（如 `github.com/*/blob/*`）配置自动激活策略：
+
+```typescript
+export type SiteRulePolicy = 'FORCE_ALLOW' | 'BLOCK';
+
+export interface SiteRule {
+  id: string;                        // UUID 或规范化 pattern
+  pattern: string;                   // 域名或 URL 前缀匹配模式，如 'docs.rs' 或 'mail.qq.com'
+  policy: SiteRulePolicy;            // FORCE_ALLOW (白名单强制识别) | BLOCK (黑名单永不打扰)
+  createdAt: number;
+  note?: string;
+}
+```
+
+---
+
+## 3. 本地数据导入导出备份协议（Backup JSON Schema v1）
+
+为保障纯本地架构的数据安全与跨电脑迁移，`backup-service.ts` 导出的标准 JSON 结构如下：
+
+```typescript
+export interface FocusReaderBackupPayloadV1 {
+  app: 'focus-reader';
+  backupSchemaVersion: 1;
+  exportedAt: string;                // ISO 8601 时间字符串
+  userSettings: UserSettings;
+  siteRules: SiteRule[];
+  data: {
+    sessions: ReadingSession[];
+    attentionSlices: AttentionSlice[];
+    diagnosticEvents: DiagnosticEvent[];
+    dailyStats: DailyStat[];
+  };
+}
+```
+- **导入合并策略**：支持 **「增量合并（Merge by `session.id` 去重，重算对应 `dailyStats`）」** 与 **「全量覆盖（Replace All，导入前二次确认）」** 两种模式，导入前必须通过 `zod` 严格校验 JSON 结构合法性。
+- **CSV 报表导出**：支持将 `sessions` 或 `dailyStats` 导出为带 UTF-8 BOM 头的 `.csv` 文件（确保 macOS / Windows Excel 打开中文不乱码）。

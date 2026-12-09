@@ -1,0 +1,177 @@
+---
+doc_id: KB-03
+title: 注意力四态状态机、中英计字与阅读提速算法规范
+status: ACTIVE
+last_updated: 2026-12-09
+related_reqs: [REQ-002, REQ-003, REQ-004, REQ-006, REQ-007]
+---
+
+# 03. 注意力四态状态机、中英计字与阅读提速算法规范（Core Algorithms Spec）
+
+本文档定义 `src/core/` 纯领域引擎层的全部算法细节、状态转移方程与默认阈值常量。所有实现代码与单元测试用例必须严格对齐本规范。
+
+---
+
+## 1. 智能文章页面识别与正文提取（Article Detection & Extraction）
+
+### 1.1 页面快速排除规则（Fast Reject）
+满足以下任一条件时，自动检测模式（`AUTO`）立即判定为 **非文章页（`NOT_ARTICLE`）**（除非用户点击“手动开启本页阅读”或域名命中 `FORCE_ALLOW`）：
+1. 非 `http:` / `https:` 协议页。
+2. URL 路径明显属于搜索引擎结果页、登录页、邮箱/视频流主页（如 `/search`, `/login`, `/signin`, `youtube.com/watch`, `bilibili.com/video`, `mail.google.com` 等内置排除集）。
+3. 页面主体包含全屏 `<canvas>` / WebGL 应用（如在线白板、Figma、在线表格）且无结构化文章容器。
+
+### 1.2 正文容器定位与评分启发式算法
+1. **候选主容器优先级**：
+   - 优先查找语义化节点：`article`, `[role="article"]`, `main article`, `.post-content`, `.article-content`, `.markdown-body`, `main`。
+   - 若无明确语义容器，使用类 Readability 段落聚类评分法：对包含 `<p>`、`<li>`、`<blockquote>` 的祖先块级容器按「纯文本长度 × (1 - 链接文本占比 LinkDensity)」打分，排除 `nav`, `header`, `footer`, `aside`, `[role="navigation"]`, `.sidebar`, `.comments` 评论区节点。
+2. **激活为可阅读文章页的判定阈值**：
+   - 选出的最佳正文容器满足：
+     - 有效正文总字数 `totalWords >= 300`（`DEFAULT_MIN_ARTICLE_WORDS = 300`）；
+     - 容器内链接文字密度 `linkDensity < 0.45`（排除导航聚合目录页）；
+     - 有效文本块（段落/列表项）数量 `paragraphCount >= 3`。
+
+### 1.3 段落分块映射（Paragraph Block Indexing）
+将正文容器内所有可读叶子块元素（`p, li, blockquote, h1, h2, h3, h4, pre`）按文档流顺序提取为有序数组 `ParagraphMeta[]`（在内存中通过 `WeakMap<Element, ParagraphMeta>` 或轻量索引维护，不破坏页面布局）：
+```typescript
+export interface ParagraphMeta {
+  index: number;           // 从 0 递增的段落序号
+  element: HTMLElement;    // 对应 DOM 引用（仅驻留 Content Script 内存，不序列化）
+  wordCount: number;       // 本段落折算标准字数（WordUnits）
+  isCodeBlock: boolean;    // 是否为 <pre> 代码块
+  expectedReadMs: number;  // 基于当前 baselineWpm 预估读完本段的毫秒数（保底 2500ms）
+  previewText: string;     // 段落前 48 个字符脱敏摘要（仅在发生卡顿诊断事件时用于本地复盘展示）
+}
+```
+
+---
+
+## 2. 中英混合精准计字算法（Mixed CJK & Latin Word Counter）
+
+为兼顾中文技术博客、英文文档与中英混排技术文章，避免按空格分词把整段中文算成 1 个词：
+
+1. **代码块降权处理**：
+   - 普通正文段落按 `1.0` 权重计字。
+   - `<pre>` 独立代码块内的字符不适合按自然语言逐字精读计速，统一按实际词元数的 **`0.35` 权重系数**（`CODE_BLOCK_WORD_WEIGHT = 0.35`，且单块上限折算 `120 WordUnits`）计入阅读字数，防止大段配置代码导致 WPM 虚高或虚低。
+2. **自然语言双轨分词规则**：
+   - **CJK 字符计数（`cjkCharCount`）**：使用 Unicode 属性正则 `/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/gu` 统计所有中日韩文字符（自动忽略中文标点符号）。每个 CJK 字符记为 `1 WordUnit`。
+   - **拉丁/数字单词计数（`latinWordCount`）**：将文本中的 CJK 字符替换为空格后，使用 `/[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*/gu` 匹配所有连续英文单词、技术标识符（如 `IndexedDB`, `use-active-session`, `v1.0`）与数字串。每个匹配项记为 `1 WordUnit`。
+   - **总标准字数**：`totalWords = Math.round((cjkCharCount + latinWordCount) * blockWeight)`。
+3. **预估阅读时长计算**：
+   $$\text{estimatedDurationMs} = \frac{\text{totalWords}}{\text{baselineWpm}} \times 60000$$
+
+---
+
+## 3. 视口活跃阅读区与进度覆盖模型（Active Reading Zone & Progress）
+
+单纯用 `scrollY / scrollHeight` 会把“一口气把滚动条拉到底”误判为“读完了 100%”。因此我们区分 **`maxScrollRatio`（滚动条最远位置）** 与 **`progressRatio`（真实阅读覆盖进度）**：
+
+1. **活跃阅读视口带（Active Reading Viewport Band）**：
+   - 定义浏览器视口高度 `vh` 的 **`10% ~ 80%`** 区间为核心视线阅读区。
+   - 使用 `IntersectionObserver`（`rootMargin: '-10% 0px -20% 0px'`, `threshold: [0, 0.25, 0.5, 0.75, 1.0]`）追踪当前处于活跃阅读区内的段落集合 `visibleParagraphs`。
+2. **段落已读判定（Paragraph Read Qualification）**：
+   - 当某段落处于活跃视口带且当前系统状态为 `FOCUSED` 或 `SKIMMING` 时，按各可见段落字数权重分配每秒阅读推进时长 `dwellFocusedMs`。
+   - 当某段落累计有效暴露时长达到 `0.25 × expectedReadMs`（即至少按不超过 4 倍基线速度扫过，而非一闪而过的极速拖拽滚动条），标记该段落为 **`isRead = true`**，将其 `wordCount` 计入 `readWords`。
+   - 真实阅读覆盖进度：`progressRatio = clamp(readWords / totalWords, 0, 1)`。
+
+---
+
+## 4. 注意力四态状态机（1-Second Tick 4-State Attention Machine）
+
+状态机每隔 **`TICK_INTERVAL_MS = 1000`（1 秒）** 执行一次纯函数转移评估 `evaluateAttentionTick(signals, context) -> AttentionState`。
+
+### 4.1 输入信号向量（`TickSignals`）
+- `isTabVisible: boolean`（`document.visibilityState === 'visible'`）
+- `isWindowFocused: boolean`（`document.hasFocus()`）
+- `unfocusedDurationMs: number`（窗口连续失去焦点毫秒数）
+- `idleDurationMs: number`（距离最后一次 `scroll / wheel / mousemove / keydown / touchstart / selectionchange` 的静默毫秒数）
+- `recent3sScrollPx: number`（过去 3 秒内的净滚动像素位移与绝对滚动路径）
+- `recent3sEstimatedTransientWpm: number`（过去 3 秒视口跨越段落字数推算的瞬时扫过速度）
+- `currentViewportExpectedReadMs: number`（当前视口内所有可见未读完段落的合计预期阅读耗时）
+- `currentAnchorParagraphDwellMs: number`（视线停留在同一主导段落组未向下推进的持续毫秒数）
+- `hasRecentRegressionIn3s: boolean`（过去 3 秒内是否刚触发向上回读）
+
+### 4.2 四态判定优先级与状态转移规则（按优先级从高到低匹配）
+
+```mermaid
+stateDiagram-v2
+    [*] --> FOCUSED: 文章激活且窗口可见聚焦
+    FOCUSED --> DISTRACTED: Tab 隐藏 / 窗口失焦 > 3s / 完全无操作超过动态静默阈值
+    FOCUSED --> SKIMMING: 连续 3s 视口扫过字速 > 3.2 × baselineWpm
+    FOCUSED --> STALLED: 同一段落停留 > 2.5 × 预期耗时(且 >= 20s) 或 连续回读徘徊
+    SKIMMING --> FOCUSED: 滚动速度回落至正常阅读区间
+    SKIMMING --> DISTRACTED: Tab 隐藏或失焦超时
+    STALLED --> FOCUSED: 恢复向下正常推进新段落
+    STALLED --> DISTRACTED: 完全无任何键鼠微活动超时离开
+    DISTRACTED --> FOCUSED: 重新切回聚焦并产生阅读滚动/交互
+```
+
+1. **优先级 1：`DISTRACTED`（失焦 / 走神离开）**
+   满足以下任一条件即刻判定为 `DISTRACTED`：
+   - `!isTabVisible`（切换到了其他浏览器标签页或最小化浏览器）；
+   - `!isWindowFocused && unfocusedDurationMs >= 3000`（切去其他桌面软件超过 3 秒宽限期，保留 3 秒宽限是为了兼容用户偶尔点一下旁边的笔记窗口或查词弹窗）；
+   - **超时发呆静默**：`idleDurationMs > Math.clamp(currentViewportExpectedReadMs * 1.8, 30_000, 75_000)`（即屏幕完全无滚动、无鼠标移动、无选词按键的时间，已经超过读完当前整屏文字所需时间的 1.8 倍，上下限约束在 30 秒 ~ 75 秒之间）。
+
+2. **优先级 2：`SKIMMING`（快速扫读 / 跳读）**
+   - 在非 `DISTRACTED` 前提下，过去 3 秒滑动窗口内视口快速向下滚动，折算瞬时跨字速度 `recent3sEstimatedTransientWpm > Math.max(baselineWpm * 3.2, 650)`。
+   - 含义：用户正在快速浏览标题找重点，并非逐句精读（计入 `skimmingMs`，但不污染扎实精读的 `focusedWpm`）。
+
+3. **优先级 3：`STALLED`（阅读卡顿 / 停滞挣扎）**
+   - 在非 `DISTRACTED` 且有键鼠微活动（如鼠标在文字上反复移动、选词、或小幅上下微滚，`idleDurationMs <= 动态发呆阈值`）的前提下，满足任一：
+     - 当前视口主导段落持续停留未向下推进时长 `currentAnchorParagraphDwellMs > Math.max(anchorExpectedReadMs * 2.5, 20_000)`；
+     - 15 秒滑动窗口内发生 `>= 2` 次向上回读事件（反复回看前文）。
+   - 含义：用户并未离开电脑走神，而是在当前段落遇到了理解阻力、串行或注意力难以集中推进。
+
+4. **优先级 4：`FOCUSED`（专注阅读）**
+   - 除上述三种异常态外的正常阅读推进与合理屏内静读过程，全部归入 `FOCUSED`。
+
+---
+
+## 5. 阅读障碍与分心诊断算法（Regression & Stall Diagnostics）
+
+### 5.1 向上回读检测（Upward Regression Detector）
+- 维护当前会话曾经稳定阅读到达过的最深滚动锚点 `highWaterScrollY` 与对应段落序号 `highWaterParagraphIndex`。
+- 当检测到用户向上滚动满足：
+  1. 单次连续上滚距离 `upwardDeltaPx >= 140`（过滤触控板微小抖动），且跨越了至少 `1` 个完整段落（当前视口中心段落序号 `<= previousParagraphIndex - 1`）；
+  2. 在回退后的前文位置停留超过 `1500ms`（过滤一口气滚回页面最顶部点导航栏的操作：若 2 秒内直接滚回 `scrollY < 100` 页首，视为操作导航而非阅读回读）；
+  3. 距离上一次记录 `REGRESSION` 事件已超过 `3000ms` 冷却时间（Debounce）。
+- 则记录一次 `DiagnosticEvent(type: 'REGRESSION')`，`regressionCount += 1`。
+
+### 5.2 段落卡顿热点识别（Paragraph Stall Hotspot）
+- 当某个具体段落 `ParagraphMeta` 累计停留时长超过 `max(2.5 × expectedReadMs, 20_000ms)` 且期间状态进入 `STALLED` 时，记录一次 `DiagnosticEvent(type: 'STALL', paragraphIndex, paragraphPreview, durationMs)`（同一段落单次会话最多记 1 个主热点并累加卡顿总时长，避免重复刷屏）。
+
+---
+
+## 6. 阅读速度（WPM / EWPM）与渐进配速（Pacer）公式
+
+### 6.1 WPM 与有效阅读速度 EWPM 计算
+仅当会话满足最低有效样本门槛（`activeReadingMs >= 20_000` 且 `readWords >= 60`）时，才计算并纳入个人速度趋势（防止打开页面看两眼就关掉产生极端噪声数据）：
+
+- **原始阅读速度（`rawWpm`）**：
+  $$\text{rawWpm} = \text{round}\left(\frac{\text{readWords}}{\text{activeReadingMs} / 60000}\right)$$
+- **专注阅读速度（`focusedWpm`）**：
+  $$\text{focusedWpm} = \text{round}\left(\frac{\text{focusedReadWords}}{\max(\text{focusedMs}, 10000) / 60000}\right)$$
+  *(对异常极值做合理性截断 `clamp(40, 1200)`)*
+- **读后理解度折算系数（`COMPREHENSION_FACTORS`）**：
+  - `5 星（完全读懂）` -> `1.00`
+  - `4 星（掌握大意）` -> `0.95`
+  - `3 星（半懂需消化）` -> `0.80`
+  - `2 星（理解吃力）` -> `0.60`
+  - `1 星（几乎没进脑子）` -> `0.40`
+  - `null（未打分跳过）` -> `1.00`（展示时标注“未评理解度”）
+- **有效阅读速度（`effectiveWpm` / `ewpm`）**：
+  $$\text{effectiveWpm} = \text{round}(\text{focusedWpm} \times \text{comprehensionFactor})$$
+
+### 6.2 个人基线速度动态更新（Sliding Baseline Update）
+- 取最近 **10 篇** 已完成且有效（若评了理解度，要求 `comprehensionScore >= 3`，避免把没看懂的瞎翻页算进能力基线）会话的 `focusedWpm` **中位数（Median）** 作为推荐新基线：
+  $$\text{newBaselineWpm} = \text{round}(0.7 \times \text{oldBaselineWpm} + 0.3 \times \text{recentMedianFocusedWpm})$$
+  指数平滑更新，保证预估阅读时间稳健不剧烈跳变。
+
+### 6.3 循序渐进 Pacer 配速引导调度算法
+1. **默认推荐训练配速（`recommendedTargetWpm`）**：
+   - 默认在用户当前 `baselineWpm` 基础上温和递增 **`+8%`**（用户可在 HUD / 训练中心微调倍率 `-10% ~ +30%` 或直接拖动滑块设定具体 WPM，范围 `80 ~ 800`）：
+     $$\text{targetWpm} = \text{round}(\text{baselineWpm} \times 1.08)$$
+2. **每段/每行高亮驻留时长公式**：
+   - Pacer 以正文块 `ParagraphMeta`（对超长段落自动按视觉行高切分为虚拟子行）为单位平滑推进：
+     $$\text{stepDurationMs} = \left(\frac{\text{segmentWords}}{\text{targetWpm}} \times 60000\right) + \text{punctuationPauseBonusMs}$$
+   - 其中句号/问号/段落结尾附加 `250ms ~ 400ms` 自然呼吸停顿（`punctuationPauseBonusMs`），模拟人类自然语义停顿节奏，避免机械匀速造成视觉疲劳。
+   - 当焦点即将移出当前屏幕底部 `75%` 视口线时，可选触发柔和自动平滑微滚（`window.scrollBy({ top, behavior: 'smooth' })`，默认可在设置中开关自动跟随滚动）。
