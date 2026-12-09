@@ -16,7 +16,7 @@ ai_consumption_tier: L1-PLAYBOOK
 > **适用时机**：串行推进项目，不想每次手动查现在该做第几个需求时（每次新开对话直接发这一句即可）。
 
 ```text
-请先读取 AGENTS.md、docs/knowledge/00-AI-CHEATSHEET.md 与 docs/requirements/REQ-INDEX.md，自动找出当前第一个前置依赖全部为 DONE 且自身状态为 READY 的需求文档，严格按 AGENTS.md 的 6 阶段规范完成开发、自动化测试、知识库回写与 Git 提交。
+请先读取 AGENTS.md、docs/knowledge/00-AI-CHEATSHEET.md 与 docs/requirements/REQ-INDEX.md，自动找出当前第一个前置依赖全部为 DONE 且自身状态为 READY 的需求文档；严格按 AGENTS.md 的 6 阶段规范从 main 基线切出特性分支完成开发、测试门禁、知识库回写，并在提交后自动 --no-ff 合并回 main 及清理临时特性分支。
 ```
 
 ---
@@ -25,7 +25,7 @@ ai_consumption_tier: L1-PLAYBOOK
 > **适用时机**：明确指定让当前 Agent 开发某一份 `REQ-xxx`。使用时替换 `{{REQ_FILE}}`。
 
 ```text
-请先读取 AGENTS.md 与 docs/knowledge/00-AI-CHEATSHEET.md，然后严格按 AGENTS.md 的 6 阶段流程读取并执行 docs/requirements/{{REQ_FILE}} 的开发任务。
+请先读取 AGENTS.md 与 docs/knowledge/00-AI-CHEATSHEET.md，然后严格按 AGENTS.md 的 6 阶段流程（从 main 基线切分支 -> 编码验证 -> 回写文档 -> 提交并自动 --no-ff 合回 main 清理临时分支）执行 docs/requirements/{{REQ_FILE}} 的开发任务。
 ```
 *示例参数*：`REQ-001-project-scaffold.md`、`REQ-004-inpage-reading-hud.md`
 

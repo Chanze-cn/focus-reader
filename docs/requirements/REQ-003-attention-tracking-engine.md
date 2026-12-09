@@ -127,4 +127,4 @@ updated_at: 2026-12-09
 - [ ] 已核对所有状态枚举与计算公式严格匹配 `docs/knowledge/03-attention-and-wpm-engine.md`。
 - [ ] 已在 `docs/knowledge/dev-logs/REQ-003-dev-log.md` 写入交接日志（清晰说明 `SessionController` 的状态订阅接口供 `REQ-004` / `REQ-006` 使用）。
 - [ ] 已将本文档顶部 `status` 及 `docs/requirements/REQ-INDEX.md` 中对应状态更新为 `DONE`。
-- [ ] 已按 `docs/standards/01-git-workflow.md` 完成规范化 Git Commit（携带 `[REQ-003]`）。
+- [ ] 已按 `docs/standards/01-git-workflow.md` 从 `main` 基线切分支完成规范提交（携带 `[REQ-003]`），并通过 `--no-ff` 合并回 `main`、删除临时特性分支，确认最终停留在干净的 `main` 分支。
