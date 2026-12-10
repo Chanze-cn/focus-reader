@@ -2,8 +2,8 @@
 doc_id: KB-02
 title: 系统架构与跨端消息通信规范
 status: ACTIVE
-last_updated: 2026-12-09
-related_reqs: [REQ-001, REQ-003, REQ-004, REQ-005, REQ-006, REQ-007, REQ-008, REQ-009, REQ-010]
+last_updated: 2026-12-10
+related_reqs: [REQ-001, REQ-003, REQ-004, REQ-005, REQ-006, REQ-007, REQ-008, REQ-009, REQ-010, REQ-013]
 ---
 
 # 02. 系统架构与跨端消息通信规范（System Architecture & Messaging Protocol）
@@ -100,7 +100,7 @@ Background 在收到有效的启动或心跳后将发信标签与活跃会话 ID
 | :--- | :--- | :--- | :--- |
 | `PING` | 检查后台通信是否可用 | `{}` | 返回 `{ pong: true }`。 |
 | `SESSION_START` | 自动识别或手动开启 | `SessionStartPayload` 含会话 ID、文章元数据、触发策略、开始时间与基线快照 | 幂等创建 `ACTIVE` 会话，返回会话基线与用户设置，设置进度角标。 |
-| `SESSION_HEARTBEAT` | 活跃期间每 5 秒、注意力变化、暂停/恢复或可见性变化 | `SessionHeartbeatPayload` 含累计计数、状态、切片和诊断增量，可选 `sessionStart` 与 `pacerTargetWpm` | 幂等更新会话、切片、诊断和当日汇总。训练达标时同步标记 Pacer 使用情况。服务工作线程缺少会话行时可由启动元数据及累计计数补建。 |
+| `SESSION_HEARTBEAT` | 活跃期间每 5 秒、注意力变化、暂停/恢复或可见性变化 | `SessionHeartbeatPayload` 含累计计数、状态、切片和诊断增量，可选 `sessionStart`、`pacerTargetWpm` 与变动时附带的 `articleMeta` | 幂等更新会话、切片、诊断和当日汇总。单调合并动态 `totalWords`/字数与非空新 `title`，`contentMode` 仅升不降。训练达标时同步标记 Pacer 使用情况。服务工作线程缺少会话行时可由启动元数据及累计计数补建。 |
 | `SESSION_SUBMIT_RATING` | 提交或修改 1–5 星理解度 | `SessionRatingPayload` 含 `sessionId`、`comprehensionScore` 和可选的 `heartbeat` | 在同一事务中刷新计数与未确认增量、保存评分、重算日汇总，返回 `{ effectiveWpm }`。已结束会话的基线样本资格变化时重算基线。 |
 | `SESSION_END` | SPA 切页、主动结束或 `pagehide` | `{ sessionId, finalHeartbeat?: Omit<SessionHeartbeatPayload, 'sessionId'> }` | 刷入最后一批增量，关闭角标。仅当 `elapsedMs < 5000 && readWords < 20` 时清理会话，其余置为 `COMPLETED` 并按资格更新基线。 |
 | `OPEN_DASHBOARD` | 用户从 Popup 或页面 HUD 打开看板 | `{ route?: string, sessionId?: string }` | 串行查找并复用当前扩展的 `dashboard.html` 标签页。显式提供参数时更新查询字符串，无参数时聚焦现有看板。返回 `{ tabId }`。 |

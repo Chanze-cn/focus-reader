@@ -8,6 +8,11 @@ alongside Chromium Manifest V3 version constraints (see [`docs/standards/07-vers
 
 ## [Unreleased]
 
+## [0.0.4] - 2026-12-10
+
+### Added
+- **storage**: sync dynamic article metadata and contentMode via heartbeat [REQ-013]
+
 ## [0.0.3] - 2026-12-10
 
 ### Added

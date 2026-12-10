@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ATTENTION_STATES } from '@/types/domain';
+import { ATTENTION_STATES, CONTENT_MODES } from '@/types/domain';
 import { HUD_POSITIONS, THEMES } from '@/types/storage';
 import { PREFERENCE_LIMITS } from './settings-store';
 
@@ -86,6 +86,7 @@ const sessionSchema = z.strictObject({
   tabSwitchCount: nonnegative,
   isPacerUsed: z.boolean().default(false),
   pacerTargetWpm: nullableNumber.default(null),
+  contentMode: z.enum(CONTENT_MODES).optional(),
 });
 
 const attentionSliceSchema = z

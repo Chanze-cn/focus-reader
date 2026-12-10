@@ -41,6 +41,8 @@ function createSession(initial: Partial<LiveSessionSnapshot> = {}) {
     regressionCount: 2,
     stallCount: 1,
     comprehensionScore: null,
+    contentMode: 'STATIC',
+    dynamicWordDelta: 0,
     ...initial,
   };
   const listeners = new Set<(value: LiveSessionSnapshot) => void>();

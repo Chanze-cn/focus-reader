@@ -155,7 +155,8 @@ export function buildChangelogSections(parsedCommits) {
 
 /**
  * Suggest the next semantic version based on current version and Conventional Commits.
- * Pre-launch (0.x.y) never auto-recommends 1.0.0; breaking/feat -> minor, fix/perf -> patch, docs/chore/ci -> keep.
+ * Pre-launch (0.x.y) defaults to PATCH small-increment iterations for breaking/feat/fix/perf
+ * (never auto-recommends 1.0.0; MINOR is kept as an optional milestone choice); docs/chore/ci -> keep.
  *
  * @param {string} currentVersion
  * @param {Array<{ subject: string, body?: string }>} commits
@@ -190,18 +191,21 @@ export function suggestNextVersion(currentVersion, commits) {
 
   if (counts.breaking > 0) {
     if (isPreLaunch) {
-      recommendedLevel = 'minor';
+      recommendedLevel = 'patch';
       reason =
-        '检测到破坏性变更（BREAKING CHANGE）；项目处于 0.x.y 预发布阶段，按 SemVer 建议递增 MINOR（不自动升至 1.0.0）。';
+        '检测到破坏性变更（BREAKING CHANGE）；项目处于 0.x.y 预发布阶段，默认按 PATCH 小版本迭代推进（如需里程碑升版可手动改选 MINOR，不自动升至 1.0.0）。';
     } else {
       recommendedLevel = 'major';
       reason = '检测到破坏性变更（BREAKING CHANGE），按 SemVer 2.0.0 建议递增 MAJOR。';
     }
   } else if (counts.feat > 0) {
-    recommendedLevel = 'minor';
-    reason = isPreLaunch
-      ? `检测到 ${counts.feat} 项 feat 新增功能；在 0.x.y 预发布阶段建议递增 MINOR（如属小型迭代也可改选 PATCH 或保持不变）。`
-      : `检测到 ${counts.feat} 项 feat 新增功能，按 SemVer 2.0.0 建议递增 MINOR。`;
+    if (isPreLaunch) {
+      recommendedLevel = 'patch';
+      reason = `检测到 ${counts.feat} 项 feat 新增功能；项目处于 0.x.y 预发布阶段，默认按 PATCH 小版本迭代推进（如需里程碑升版可手动改选 MINOR）。`;
+    } else {
+      recommendedLevel = 'minor';
+      reason = `检测到 ${counts.feat} 项 feat 新增功能，按 SemVer 2.0.0 建议递增 MINOR。`;
+    }
   } else if (counts.fix > 0 || counts.perf > 0) {
     recommendedLevel = 'patch';
     reason = `检测到 ${counts.fix} 项 fix 与 ${counts.perf} 项 perf 优化，建议递增 PATCH。`;

@@ -263,4 +263,24 @@ describe('local backup service', () => {
       parseAndValidateBackupJson(JSON.stringify(await exportFullBackupJson())).summary.dateRange,
     ).toEqual({ from: null, to: null });
   });
+
+  it('should accept legacy V1 backups without contentMode and round-trip DYNAMIC sessions', async () => {
+    await db.sessions.add(readingSession('legacy-static'));
+    await db.sessions.add(readingSession('ai-chat', { contentMode: 'DYNAMIC' }));
+    await recomputeDailyStat(READING_DATE);
+
+    const exported = await exportFullBackupJson();
+    expect(exported.data.sessions.find(({ id }) => id === 'ai-chat')?.contentMode).toBe('DYNAMIC');
+    expect(exported.data.sessions.find(({ id }) => id === 'legacy-static')?.contentMode).toBeUndefined();
+
+    const parsed = parseAndValidateBackupJson(JSON.stringify(exported)).payload;
+    await clearReadingHistory();
+    await importBackupPayload(parsed, 'REPLACE');
+
+    const restored = await exportFullBackupJson();
+    expect(restored.data.sessions.find(({ id }) => id === 'ai-chat')?.contentMode).toBe('DYNAMIC');
+    expect(
+      restored.data.sessions.find(({ id }) => id === 'legacy-static')?.contentMode,
+    ).toBeUndefined();
+  });
 });

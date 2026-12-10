@@ -1,4 +1,9 @@
-import type { ComprehensionScore, InPageAssistState, LiveSessionSnapshot } from './domain';
+import type {
+  ComprehensionScore,
+  ContentMode,
+  InPageAssistState,
+  LiveSessionSnapshot,
+} from './domain';
 import type {
   AttentionSliceInput,
   DiagnosticEventInput,
@@ -16,6 +21,15 @@ export interface OpenDashboardPayload {
   sessionId?: string;
 }
 
+export interface DynamicArticleMeta {
+  title: string;
+  totalWords: number;
+  cjkCharCount: number;
+  latinWordCount: number;
+  estimatedDurationMs: number;
+  contentMode: ContentMode;
+}
+
 export type SessionStartPayload = {
   sessionId: string;
   startedAt?: number;
@@ -31,11 +45,13 @@ export type SessionStartPayload = {
   | 'estimatedDurationMs'
   | 'triggerMode'
   | 'isPacerUsed'
->;
+> &
+  Partial<Pick<ReadingSession, 'contentMode'>>;
 
 export interface SessionHeartbeatPayload {
   sessionId: string;
   sessionStart?: SessionStartPayload;
+  articleMeta?: DynamicArticleMeta;
   pacerTargetWpm?: number;
   status?: 'ACTIVE' | 'PAUSED';
   counters: Pick<

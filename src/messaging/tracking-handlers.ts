@@ -1,4 +1,5 @@
 import Dexie from 'dexie';
+import { estimateReadingDurationMs } from '@/core/detector/word-counter';
 import { MAX_PACER_WPM, MIN_PACER_WPM } from '@/core/pacer/pacer-engine';
 import {
   calculateEffectiveWpm,
@@ -19,9 +20,15 @@ import {
 } from '@/storage/repositories/session-repo';
 import { isFlickerSession, recomputeDailyStat } from '@/storage/repositories/stats-repo';
 import { DEFAULT_USER_SETTINGS, getHistoryResetAt, getSettings } from '@/storage/settings-store';
-import { ATTENTION_STATES, type ComprehensionScore } from '@/types/domain';
+import {
+  ATTENTION_STATES,
+  CONTENT_MODES,
+  type ComprehensionScore,
+  type ContentMode,
+} from '@/types/domain';
 import type {
   BgResponse,
+  DynamicArticleMeta,
   MessageResult,
   SessionEndPayload,
   SessionHeartbeatPayload,
@@ -58,6 +65,24 @@ function isWebUrl(value: unknown): value is string {
   return (url.protocol === 'http:' || url.protocol === 'https:') && !url.username && !url.password;
 }
 
+function isContentMode(value: unknown): value is ContentMode {
+  return CONTENT_MODES.some((mode) => mode === value);
+}
+
+function isDynamicArticleMeta(value: unknown): value is DynamicArticleMeta {
+  return (
+    isRecord(value) &&
+    typeof value.title === 'string' &&
+    [
+      value.totalWords,
+      value.cjkCharCount,
+      value.latinWordCount,
+      value.estimatedDurationMs,
+    ].every(nonnegative) &&
+    isContentMode(value.contentMode)
+  );
+}
+
 function isSessionStart(payload: unknown): payload is SessionStartPayload {
   if (!isRecord(payload)) return false;
   return (
@@ -76,6 +101,7 @@ function isSessionStart(payload: unknown): payload is SessionStartPayload {
       payload.triggerMode === 'MANUAL' ||
       payload.triggerMode === 'WHITELIST') &&
     typeof payload.isPacerUsed === 'boolean' &&
+    (payload.contentMode === undefined || isContentMode(payload.contentMode)) &&
     (payload.startedAt === undefined ||
       (nonnegative(payload.startedAt) && payload.startedAt <= 8.64e15)) &&
     (payload.baselineWpmAtStart === undefined ||
@@ -129,7 +155,8 @@ function isHeartbeat(payload: unknown): payload is SessionHeartbeatPayload {
     payload.newDiagnostics.every(isDiagnostic) &&
     (payload.sessionStart === undefined ||
       (isSessionStart(payload.sessionStart) &&
-        payload.sessionStart.sessionId === payload.sessionId))
+        payload.sessionStart.sessionId === payload.sessionId)) &&
+    (payload.articleMeta === undefined || isDynamicArticleMeta(payload.articleMeta))
   );
 }
 
@@ -178,6 +205,7 @@ function newSession(
     tabSwitchCount: 0,
     isPacerUsed: payload.isPacerUsed,
     pacerTargetWpm: null,
+    ...(payload.contentMode !== undefined && { contentMode: payload.contentMode }),
   };
 }
 
@@ -249,7 +277,29 @@ async function applyHeartbeat(
       }),
     ),
   );
-  const readWords = Math.min(previous.totalWords, counters.readWords);
+  const incomingMeta = payload.articleMeta;
+  const totalWords = incomingMeta
+    ? Math.max(previous.totalWords, incomingMeta.totalWords)
+    : previous.totalWords;
+  const cjkCharCount = incomingMeta
+    ? Math.max(previous.cjkCharCount, incomingMeta.cjkCharCount)
+    : previous.cjkCharCount;
+  const latinWordCount = incomingMeta
+    ? Math.max(previous.latinWordCount, incomingMeta.latinWordCount)
+    : previous.latinWordCount;
+  const estimatedDurationMs =
+    totalWords !== previous.totalWords
+      ? estimateReadingDurationMs(totalWords, previous.baselineWpmAtStart)
+      : previous.estimatedDurationMs;
+  const trimmedTitle = incomingMeta?.title.trim() ?? '';
+  const title =
+    trimmedTitle.length > 0 && trimmedTitle !== previous.title ? trimmedTitle : previous.title;
+  const contentMode: ContentMode | undefined =
+    previous.contentMode === 'DYNAMIC' || incomingMeta?.contentMode === 'DYNAMIC'
+      ? 'DYNAMIC'
+      : (incomingMeta?.contentMode ?? previous.contentMode);
+
+  const readWords = Math.min(totalWords, counters.readWords);
   const focusedReadWords = Math.min(
     readWords,
     counters.focusedReadWords ??
@@ -264,6 +314,12 @@ async function applyHeartbeat(
   const { rawWpm, focusedWpm } = calculateReadingWpm({ ...counters, readWords, focusedReadWords });
   const update: Partial<ReadingSession> = {
     status: payload.status ?? previous.status,
+    title,
+    totalWords,
+    cjkCharCount,
+    latinWordCount,
+    estimatedDurationMs,
+    ...(contentMode !== undefined && { contentMode }),
     endedAt: previous.startedAt + counters.elapsedMs,
     elapsedMs: counters.elapsedMs,
     tabVisibleMs: counters.tabVisibleMs,
@@ -276,7 +332,7 @@ async function applyHeartbeat(
       10_000,
     readWords,
     focusedReadWords,
-    progressRatio: readWords / Math.max(previous.totalWords, 1),
+    progressRatio: Math.min(1, readWords / Math.max(totalWords, 1)),
     maxScrollRatio: Math.min(1, counters.maxScrollRatio),
     rawWpm,
     focusedWpm,

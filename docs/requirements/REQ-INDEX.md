@@ -44,7 +44,7 @@ flowchart LR
 | **REQ-010** | M6 | P1 | `DONE` | `REQ-009` | [`REQ-010-inpage-popup-dashboard-ux-polish.md`](./REQ-010-inpage-popup-dashboard-ux-polish.md)<br>Pacer/高亮尺快捷键防滚屏、Pacer 折叠态与回看恢复、高亮尺持久化、Popup 四态同步与看板周期 EWPM |
 | **REQ-011** | M6 | P1 | `DONE` | `REQ-010` | [`REQ-011-ui-components-and-visual-polish.md`](./REQ-011-ui-components-and-visual-polish.md)<br>全端替换裸原生 select/checkbox/file/confirm、主题图标与色卡切换、Slider 滑块与高亮尺预览、日历联动与全端收口 |
 | **REQ-012** | M7 | P0 | `DONE` | `REQ-011` | [`REQ-012-dynamic-content-and-scroll-engine.md`](./REQ-012-dynamic-content-and-scroll-engine.md)<br>AI 对话多 `<article>` 正文聚合、内部滚动容器追踪、流式防抖增量段落合并、延迟自动唤醒与输入态保护 |
-| **REQ-013** | M7 | P0 | `READY` | `REQ-012` | [`REQ-013-dynamic-session-metadata-sync.md`](./REQ-013-dynamic-session-metadata-sync.md)<br>心跳增量同步动态 `totalWords` / `title` / `contentMode`、后台单调防乱序更新与备份 Schema 向后兼容 |
+| **REQ-013** | M7 | P0 | `DONE` | `REQ-012` | [`REQ-013-dynamic-session-metadata-sync.md`](./REQ-013-dynamic-session-metadata-sync.md)<br>心跳增量同步动态 `totalWords` / `title` / `contentMode`、后台单调防乱序更新与备份 Schema 向后兼容 |
 | **REQ-014** | M7 | P1 | `READY` | `REQ-013` | [`REQ-014-dynamic-ux-hud-pacer-dashboard.md`](./REQ-014-dynamic-ux-hud-pacer-dashboard.md)<br>动态对话页 HUD `+N 字` 温和微提示、禁用 85% 自动自评打断、Pacer 动态续播、Popup 一键重扫与看板标识 |
 
 ---

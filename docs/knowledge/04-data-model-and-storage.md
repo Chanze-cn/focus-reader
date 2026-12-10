@@ -2,8 +2,8 @@
 doc_id: KB-04
 title: 本地数据模型与持久化存储规范
 status: ACTIVE
-last_updated: 2026-12-09
-related_reqs: [REQ-001, REQ-002, REQ-003, REQ-004, REQ-005, REQ-006, REQ-007, REQ-008, REQ-009, REQ-010]
+last_updated: 2026-12-10
+related_reqs: [REQ-001, REQ-002, REQ-003, REQ-004, REQ-005, REQ-006, REQ-007, REQ-008, REQ-009, REQ-010, REQ-013]
 ---
 
 # 04. 本地数据模型与持久化存储规范（Data Model & Storage Schema）
@@ -80,6 +80,7 @@ export interface ReadingSession {
   tabSwitchCount: number;            // 阅读中途切出标签页次数
   isPacerUsed: boolean;              // 本次会话是否使用了 Pacer 配速训练
   pacerTargetWpm: number | null;     // 使用 Pacer 时的目标配速
+  contentMode?: 'STATIC' | 'DYNAMIC'; // 内容模式（动态增容 >=50 字升级为 DYNAMIC；旧记录缺省视为 STATIC）
 }
 ```
 
@@ -278,7 +279,7 @@ export interface FocusReaderBackupPayloadV1 {
 | 操作 | 接口 | 数据处理 |
 | :--- | :--- | :--- |
 | 导出 JSON | `exportFullBackupJson` | 同一个只读事务导出四张表，并在设置写锁内读取偏好和规则。文件名为 `focus-reader-backup-YYYY-MM-DD.json`。 |
-| 校验与预览 | `parseAndValidateBackupJson` | Zod 校验根对象、内嵌字段、各表主键唯一性及子记录外键。预览包含导出时间、会话篇数、日期跨度和规则条数。V1 旧记录可缺省 Pacer 字段或日表平均有效字速。 |
+| 校验与预览 | `parseAndValidateBackupJson` | Zod 校验根对象、内嵌字段、各表主键唯一性及子记录外键。预览包含导出时间、会话篇数、日期跨度和规则条数。V1 旧记录可缺省 Pacer 字段、`contentMode` 或日表平均有效字速。 |
 | 增量合并 | `importBackupPayload(payload, 'MERGE')` | 按会话 ID 去重。优先保留结束时间较新、有效阅读时长较长的版本，时间和时长相同时优先保留完成状态。替换会话时同步替换其切片和诊断，并重新分配明细主键。通过 `rebuildAllDailyStats` 从全量会话重算日表。按 ID 补充尚未存在的规则。已有偏好的设备保留本机配置，新设备从备份恢复偏好。 |
 | 全量覆盖 | `importBackupPayload(payload, 'REPLACE')` | 二次确认后，以备份替换四张表、偏好和规则，保留备份提供的主键及日汇总。 |
 | 清空历史 | `clearReadingHistory` | 二次确认后清空四张表，保留阅读偏好和站点规则。 |

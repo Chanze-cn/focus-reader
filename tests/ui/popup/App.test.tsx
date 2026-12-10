@@ -46,6 +46,8 @@ function articleStatus(): ActiveTabStatus {
       regressionCount: 2,
       stallCount: 1,
       comprehensionScore: null,
+      contentMode: 'STATIC',
+      dynamicWordDelta: 0,
     },
     assist: {
       rulerEnabled: false,

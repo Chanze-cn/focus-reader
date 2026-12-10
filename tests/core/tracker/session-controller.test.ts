@@ -426,4 +426,48 @@ describe('SessionController', () => {
     expect(reading.getSnapshot().currentState).toBe('FOCUSED');
     expect(reading.getSnapshot().focusedMs).toBeGreaterThan(3_000);
   });
+
+  it('should attach articleMeta only when dynamic content or title changes and sync it to IndexedDB', async () => {
+    const p1 = readerParagraph(0, 300, 12_000);
+    const { reading, transport } = start([p1]);
+    showParagraphs(p1);
+    await vi.advanceTimersByTimeAsync(5_000);
+    await flush();
+
+    // Static session heartbeat omits redundant articleMeta
+    expect(transport.heartbeat).toHaveBeenCalledTimes(1);
+    expect(transport.heartbeat.mock.calls[0]?.[0]?.articleMeta).toBeUndefined();
+    expect(reading.getSnapshot()).toMatchObject({
+      contentMode: 'STATIC',
+      dynamicWordDelta: 0,
+    });
+
+    // Dynamic growth + title update attaches articleMeta on the next heartbeat
+    const p2 = readerParagraph(1, 400, 16_000);
+    document.title = 'AI 对话新标题';
+    reading.syncArticle({ ...readerArticle([p1, p2]), title: 'AI 对话新标题' });
+    expect(reading.getSnapshot()).toMatchObject({
+      contentMode: 'DYNAMIC',
+      dynamicWordDelta: 400,
+      title: 'AI 对话新标题',
+    });
+
+    await vi.advanceTimersByTimeAsync(5_000);
+    await flush();
+    expect(transport.heartbeat.mock.calls[1]?.[0]?.articleMeta).toMatchObject({
+      title: 'AI 对话新标题',
+      totalWords: 700,
+      contentMode: 'DYNAMIC',
+    });
+    expect(await getSession(SESSION_ID)).toMatchObject({
+      title: 'AI 对话新标题',
+      totalWords: 700,
+      contentMode: 'DYNAMIC',
+    });
+
+    // Once confirmed, subsequent unchanged heartbeats omit articleMeta again
+    await vi.advanceTimersByTimeAsync(5_000);
+    await flush();
+    expect(transport.heartbeat.mock.calls[2]?.[0]?.articleMeta).toBeUndefined();
+  });
 });

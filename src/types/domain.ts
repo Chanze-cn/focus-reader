@@ -1,5 +1,7 @@
 export const ATTENTION_STATES = ['FOCUSED', 'SKIMMING', 'STALLED', 'DISTRACTED'] as const;
 export type AttentionState = (typeof ATTENTION_STATES)[number];
+export const CONTENT_MODES = ['STATIC', 'DYNAMIC'] as const;
+export type ContentMode = (typeof CONTENT_MODES)[number];
 
 export type WordUnit = number;
 export type SessionStatus = 'ACTIVE' | 'PAUSED' | 'COMPLETED';
@@ -38,6 +40,8 @@ export interface LiveSessionSnapshot {
   regressionCount: number;
   stallCount: number;
   comprehensionScore: ComprehensionScore | null;
+  contentMode: ContentMode;
+  dynamicWordDelta: WordUnit;
 }
 
 export interface InPageAssistState {

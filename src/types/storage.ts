@@ -1,6 +1,7 @@
 import type {
   AttentionState,
   ComprehensionScore,
+  ContentMode,
   DiagnosticEventType,
   SessionStatus,
   TriggerMode,
@@ -46,6 +47,7 @@ export interface ReadingSession {
   tabSwitchCount: number;
   isPacerUsed: boolean;
   pacerTargetWpm: number | null;
+  contentMode?: ContentMode;
 }
 
 export interface AttentionSlice {
