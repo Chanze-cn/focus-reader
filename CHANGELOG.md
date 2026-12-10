@@ -8,6 +8,8 @@ alongside Chromium Manifest V3 version constraints (see [`docs/standards/07-vers
 
 ## [Unreleased]
 
+## [0.0.2] - 2026-12-10
+
 ### Added
 - Authoritative versioning and human-in-the-loop release standard (`docs/standards/07-versioning-and-release.md`).
 - Automated version inspection, suggestion, and bump CLI scripts (`pnpm version:check`, `pnpm version:suggest`, `pnpm version:bump`).
