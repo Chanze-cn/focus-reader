@@ -7,10 +7,13 @@ export function isEditableTarget(target: EventTarget): boolean {
 }
 
 export function isReadingShortcut(event: KeyboardEvent): boolean {
+  const active = document.activeElement;
+  const deepActive = active?.shadowRoot?.activeElement ?? active;
   return (
     !event.defaultPrevented &&
     !event.isComposing &&
     document.designMode !== 'on' &&
+    !(deepActive && isEditableTarget(deepActive)) &&
     !event.composedPath().some(isEditableTarget)
   );
 }

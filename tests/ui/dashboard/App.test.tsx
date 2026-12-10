@@ -244,4 +244,19 @@ describe('dashboard entry point', () => {
       unregister();
     }
   });
+
+  it('should display dynamic learning badge in SessionsTab and SessionReview for DYNAMIC sessions', async () => {
+    await seedSession('dynamic-study');
+    await db.sessions.update('dynamic-study', {
+      title: 'Gemini 并发渲染深度问答',
+      contentMode: 'DYNAMIC',
+    });
+    window.history.replaceState(null, '', '/dashboard.html?tab=sessions');
+    render(<App />);
+    expect(await screen.findByText('动态学习')).toBeDefined();
+
+    fireEvent.click(screen.getByRole('button', { name: /Gemini 并发渲染深度问答/ }));
+    expect(await screen.findByRole('heading', { name: 'Gemini 并发渲染深度问答' })).toBeDefined();
+    expect(screen.getByText('动态学习')).toBeDefined();
+  });
 });

@@ -1,5 +1,5 @@
 import type { ReactElement } from 'react';
-import { ArrowUpRight, Gauge, Pause, Play, ScanLine, Type } from 'lucide-react';
+import { ArrowUpRight, Gauge, Pause, Play, RefreshCw, ScanLine, Type } from 'lucide-react';
 import type { EffectiveTriggerPolicy } from '@/core/site-rules/rule-matcher';
 import type { PopupPage } from '@/hooks/use-popup-controller';
 import type { InPageAssistPatch } from '@/types/messaging';
@@ -28,7 +28,7 @@ interface ActiveTabCardProps {
   page: PopupPage;
   policy: EffectiveTriggerPolicy;
   pending: boolean;
-  onToggleTracking: (action: 'START' | 'PAUSE' | 'RESUME') => void;
+  onToggleTracking: (action: 'START' | 'PAUSE' | 'RESUME' | 'RESCAN') => void;
   onAssistChange: (patch: InPageAssistPatch) => void;
   onReview: (sessionId: string) => void;
   onReload: () => void;
@@ -109,10 +109,26 @@ export function ActiveTabCard({
             {READING_STATE_LABELS[paused ? 'PAUSED' : state]}
           </Badge>
         </div>
-        <div className="flex items-center gap-2 text-xs text-fr-secondary tabular-nums">
-          <span>{formatWordCount(snapshot.totalWords)} 字</span>
-          <span aria-hidden="true">·</span>
-          <span>{formatEstimatedDuration(snapshot.estimatedDurationMs)}</span>
+        <div className="flex items-center justify-between gap-2 text-xs text-fr-secondary tabular-nums">
+          <div className="flex min-w-0 items-center gap-1.5">
+            <span>{formatWordCount(snapshot.totalWords)} 字</span>
+            <span aria-hidden="true">·</span>
+            <span>{formatEstimatedDuration(snapshot.estimatedDurationMs)}</span>
+            {snapshot.contentMode === 'DYNAMIC' && (
+              <Badge tone="focused" className="shrink-0">
+                动态对话
+              </Badge>
+            )}
+          </div>
+          <Button
+            variant="secondary"
+            disabled={pending}
+            className="min-h-6 shrink-0 gap-1 px-2 py-0.5 text-xs text-fr-secondary hover:text-fr-accent"
+            onClick={() => onToggleTracking('RESCAN')}
+          >
+            <RefreshCw className="size-3" aria-hidden="true" />
+            重扫正文
+          </Button>
         </div>
         <div className="flex items-center gap-2">
           <ProgressBar label="阅读覆盖进度" value={progress} state={state} className="h-1" />

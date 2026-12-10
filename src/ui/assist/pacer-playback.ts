@@ -17,6 +17,10 @@ export interface PacerOptions {
 
 interface PacerPlayback {
   configure: (options: PacerOptions) => void;
+  syncArticle: (article: {
+    rootElement: HTMLElement | null;
+    paragraphs: readonly ParagraphMeta[];
+  }) => void;
   restart: () => void;
   togglePause: () => void;
   dispose: () => void;
@@ -28,7 +32,7 @@ export function mountPacerPlayback(
   onModeChange: (mode: PacerMode) => void,
   onTargetChange: (targetWpm: number | null) => void,
 ): PacerPlayback {
-  const { paragraphs, rootElement } = article;
+  let { paragraphs, rootElement } = article;
   const events = new AbortController();
   const listenerOptions = { passive: true, signal: events.signal };
   const progress = new PacerProgress();
@@ -39,6 +43,7 @@ export function mountPacerPlayback(
   let options: PacerOptions | undefined;
   let mode: PacerMode = 'finished';
   let paragraph = -1;
+  let resumeFromIndex: number | null = null;
   let layout: ReturnType<typeof measurePacerParagraph> | undefined;
   let stepStartedAt = 0;
   let timer: number | undefined;
@@ -219,6 +224,20 @@ export function mountPacerPlayback(
 
   function restart(): void {
     cancelFollow();
+    if (resumeFromIndex !== null && resumeFromIndex < paragraphs.length) {
+      const startIndex = findParagraph(resumeFromIndex, -Infinity);
+      resumeFromIndex = null;
+      if (startIndex !== -1) {
+        selectParagraph(startIndex);
+        if (progress.step) {
+          peakScrollY = window.scrollY;
+          setMode('playing');
+        }
+        synchronize(true);
+        return;
+      }
+    }
+    resumeFromIndex = null;
     const referenceY = window.innerHeight * START_VIEWPORT_RATIO;
     selectParagraph(findParagraph(0, referenceY), referenceY);
     if (progress.step) {
@@ -264,6 +283,24 @@ export function mountPacerPlayback(
       if (previous.targetWpm !== next.targetWpm) reschedule();
       if (!next.autoScroll) cancelFollow();
       synchronize(previous.suspended && !next.suspended);
+    },
+    syncArticle(nextArticle) {
+      const previousLength = paragraphs.length;
+      const currentElement = paragraphs[paragraph]?.element ?? null;
+      if (nextArticle.rootElement !== rootElement) {
+        if (rootElement) observer?.unobserve(rootElement);
+        rootElement = nextArticle.rootElement;
+        if (rootElement) observer?.observe(rootElement);
+      }
+      paragraphs = nextArticle.paragraphs;
+      if (currentElement) {
+        const relocated = paragraphs.findIndex((item) => item.element === currentElement);
+        if (relocated !== -1) paragraph = relocated;
+      }
+      if (mode === 'finished' && paragraphs.length > previousLength && resumeFromIndex === null) {
+        resumeFromIndex = previousLength;
+      }
+      queuePaint();
     },
     restart,
     togglePause() {

@@ -302,4 +302,26 @@ describe('popup', () => {
       await db.delete();
     }
   });
+
+  it('should show dynamic conversation badge and trigger RESCAN from Popup', async () => {
+    useTab('https://chat.example.com/c/1');
+    const dynamicStatus = articleStatus();
+    dynamicStatus.snapshot!.contentMode = 'DYNAMIC';
+    dynamicStatus.snapshot!.totalWords = 1_200;
+    const actions: string[] = [];
+    const sendToTabMock: (tabId: number, message: unknown) => Promise<unknown> =
+      chrome.tabs.sendMessage;
+    vi.mocked(sendToTabMock).mockImplementation(async (_tabId, raw) => {
+      const message = raw as { type: string; payload?: { action?: string } };
+      if (message.type === 'MANUAL_TOGGLE_TRACKING' && message.payload?.action) {
+        actions.push(message.payload.action);
+      }
+      return { ok: true, data: dynamicStatus };
+    });
+
+    render(<App />);
+    expect(await screen.findByText('动态对话')).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: '重扫正文' }));
+    await waitFor(() => expect(actions).toEqual(['RESCAN']));
+  });
 });

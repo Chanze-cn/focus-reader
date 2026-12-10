@@ -201,6 +201,7 @@ export function usePopupController(): PopupController {
         const result = await sendToTab(id, { type: 'MANUAL_TOGGLE_TRACKING', payload: { action } });
         if (!result.ok) return '暂时无法控制阅读监控，请重试。';
         if (action === 'START' && !result.data.snapshot) return '暂未识别到足够的可读正文。';
+        if (action === 'RESCAN' && !result.data.snapshot) return '暂未识别到可更新的正文内容。';
       }, '暂时无法控制阅读监控，请重试。');
     },
     updateAssist(patch) {
