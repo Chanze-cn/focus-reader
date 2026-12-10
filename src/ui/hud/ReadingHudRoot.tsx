@@ -6,6 +6,7 @@ import {
   useSyncExternalStore,
   type ReactElement,
 } from 'react';
+import { detectAndExtractArticle } from '@/core/detector/article-detector';
 import { calculateRecommendedPacerWpm, clampPacerWpm } from '@/core/pacer/pacer-engine';
 import { usePacerPlayback, type PacerSession } from '@/hooks/use-pacer-playback';
 import { useRulerHeight } from '@/hooks/use-ruler-height';
@@ -20,6 +21,7 @@ import { ComprehensionPrompt } from './ComprehensionPrompt';
 import { FloatingCapsule } from './FloatingCapsule';
 import { HudDetails } from './HudDetails';
 import { TopProgressBar } from './TopProgressBar';
+import { useDynamicWordToast } from './use-dynamic-word-toast';
 import { useHudDrag } from './use-hud-drag';
 
 const POST_READ_PROGRESS = 0.85;
@@ -35,7 +37,8 @@ type HudSession = PacerSession &
     | 'resume'
     | 'submitRating'
     | 'effectiveWpmAtRating'
-  >;
+  > &
+  Partial<Pick<SessionController, 'syncArticle'>>;
 
 interface ReadingHudRootProps {
   controller: HudSession | null;
@@ -75,6 +78,7 @@ function ReadingHudSession({
   const [error, setError] = useState('');
   const prompted = useRef(false);
   const closePrompt = useCallback(() => setPrompt(null), []);
+  const dynamicWordToast = useDynamicWordToast(snapshot.totalWords, snapshot.contentMode);
   const ruler = useRulerHeight(settings.rulerHeightPx);
   const { rootElement } = controller.article;
   const cleanTypographyActive =
@@ -99,6 +103,7 @@ function ReadingHudSession({
   const readyToRate =
     !fullscreen &&
     settings.enablePostReadRatingPrompt &&
+    snapshot.contentMode !== 'DYNAMIC' &&
     snapshot.status === 'ACTIVE' &&
     snapshot.currentState !== 'DISTRACTED' &&
     snapshot.comprehensionScore === null &&
@@ -137,6 +142,21 @@ function ReadingHudSession({
     }
   });
 
+  function rescanArticle(): void {
+    setError('');
+    if (!controller.syncArticle) return;
+    const next = detectAndExtractArticle(document, window.location.href, {
+      baselineWpm: controller.baselineWpm,
+      minArticleWords: settings.minArticleWords,
+      forceManual: true,
+    });
+    if (!next.isArticle) {
+      setError('暂未识别到可更新的正文内容。');
+      return;
+    }
+    controller.syncArticle(next);
+  }
+
   async function openDashboard(): Promise<void> {
     setError('');
     const result = await sendToBackground({
@@ -165,6 +185,7 @@ function ReadingHudSession({
           snapshot={snapshot}
           collapsed={assist.hudCollapsed}
           minimized={compact}
+          dynamicWordToast={dynamicWordToast}
           pacerMode={assist.pacerEnabled ? (pacerSuspended ? 'paused' : pacer.mode) : undefined}
           pacerTargetWpm={targetWpm}
           topDocked={position === 'top-right'}
@@ -211,6 +232,7 @@ function ReadingHudSession({
                 void saveSettings({ showTopProgressBar: !settings.showTopProgressBar })
               }
               onOpenRating={() => setPrompt('manual')}
+              onRescan={rescanArticle}
               onOpenDashboard={() => void openDashboard()}
             />
           }

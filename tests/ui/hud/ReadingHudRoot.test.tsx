@@ -9,7 +9,7 @@ import {
   subscribeSettings,
   updateHudSettings,
 } from '@/storage/settings-store';
-import type { ComprehensionScore, LiveSessionSnapshot } from '@/types/domain';
+import type { ComprehensionScore, LiveSessionSnapshot, ParagraphMeta } from '@/types/domain';
 import { ReadingHudRoot } from '@/ui/hud/ReadingHudRoot';
 import { readerParagraph, stubReaderViewport } from '../../core/tracker/fixtures';
 
@@ -51,7 +51,7 @@ function createSession(initial: Partial<LiveSessionSnapshot> = {}) {
     for (const listener of listeners) listener(snapshot);
   }
   const controller = {
-    article: { rootElement: null, paragraphs: [] },
+    article: { rootElement: null as HTMLElement | null, paragraphs: [] as ParagraphMeta[] },
     baselineWpm: 220,
     setPacerPlayback: vi.fn(),
     getSnapshot: () => snapshot,
@@ -416,5 +416,65 @@ describe('in-page reading HUD', () => {
     } finally {
       Reflect.deleteProperty(document, 'fullscreenElement');
     }
+  });
+
+  it('should suppress automatic rating in DYNAMIC mode, show a 3s +N word toast, and allow manual rating', () => {
+    vi.useFakeTimers();
+    const { controller, publish } = createSession({
+      contentMode: 'DYNAMIC',
+      totalWords: 500,
+      progressRatio: 0.9,
+    });
+    const controls = createInPageControls();
+    render(<ReadingHudRoot controller={controller} controls={controls} />);
+
+    // AC-1: 90% progress in DYNAMIC mode does NOT auto-open rating prompt
+    expect(screen.queryByRole('region', { name: '理解度自评' })).toBeNull();
+
+    // AC-2: +620 word growth shows gentle toast and merges rapid growth, hiding after 3000ms
+    act(() => publish({ totalWords: 1_000, dynamicWordDelta: 500 }));
+    expect(screen.getByRole('status').textContent).toBe('+500 字');
+    act(() => vi.advanceTimersByTime(1_000));
+    act(() => publish({ totalWords: 1_120, dynamicWordDelta: 620 }));
+    expect(screen.getByRole('status').textContent).toBe('+620 字');
+    act(() => vi.advanceTimersByTime(2_999));
+    expect(screen.getByRole('status').textContent).toBe('+620 字');
+    act(() => vi.advanceTimersByTime(1));
+    expect(screen.queryByRole('status')).toBeNull();
+
+    // Manual rating and dynamic badge in HUD details still work
+    fireEvent.click(screen.getByRole('button', { expanded: false }));
+    expect(screen.getByText('动态内容')).toBeDefined();
+    expect(screen.getByRole('button', { name: '重新扫描正文' })).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: '理解度自评' }));
+    expect(screen.getByRole('region', { name: '理解度自评' })).toBeDefined();
+  });
+
+  it('should continue Pacer playback across dynamically appended paragraphs without resetting position', () => {
+    vi.useFakeTimers();
+    stubReaderViewport();
+    const p1 = readerParagraph(0, 10, 2_500, 120);
+    const p2 = readerParagraph(1, 10, 2_500, 320);
+    const { controller, publish } = createSession({ contentMode: 'DYNAMIC', totalWords: 20 });
+    controller.article = { rootElement: document.querySelector('article'), paragraphs: [p1] };
+    const controls = createInPageControls();
+    controls.updateAssist({ pacerEnabled: true, pacerTargetWpm: 600 });
+
+    render(<ReadingHudRoot controller={controller} controls={controls} />);
+    expect(screen.getByText('Pacer 600')).toBeDefined();
+
+    // Advance until p1 finishes -> Pacer enters finished state
+    act(() => vi.advanceTimersByTime(2_000));
+    expect(screen.getByText('Pacer 已结束')).toBeDefined();
+
+    // Append p2 dynamically and publish snapshot update
+    controller.article = { rootElement: document.querySelector('article'), paragraphs: [p1, p2] };
+    act(() => publish({ totalWords: 30, dynamicWordDelta: 10 }));
+
+    // Pressing Space resumes from the newly appended paragraph (p2)
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', bubbles: true }));
+    });
+    expect(screen.getByText('Pacer 600')).toBeDefined();
   });
 });

@@ -45,9 +45,15 @@ export function usePacerPlayback({
     };
   }, [controller, enabled]);
 
+  const { paragraphs, rootElement } = controller.article;
+
   useEffect(() => {
     player.current?.configure({ targetWpm, autoScroll, suspended });
   }, [controller, enabled, targetWpm, autoScroll, suspended]);
+
+  useEffect(() => {
+    player.current?.syncArticle({ rootElement, paragraphs });
+  }, [rootElement, paragraphs]);
 
   useEffect(() => {
     if (suspended) return;

@@ -1,5 +1,5 @@
 import type { ReactElement, ReactNode } from 'react';
-import { ExternalLink, Pause, Play, Star, ScanLine, Type, Gauge } from 'lucide-react';
+import { ExternalLink, Pause, Play, RefreshCw, Star, ScanLine, Type, Gauge } from 'lucide-react';
 import type { InPageAssistState, LiveSessionSnapshot } from '@/types/domain';
 import type { InPageAssistPatch } from '@/types/messaging';
 import { SegmentedControl } from '@/ui/primitives/SegmentedControl';
@@ -29,6 +29,7 @@ interface HudDetailsProps {
   onDockChange: (position: HudPosition) => void;
   onProgressBarToggle: () => void;
   onOpenRating: () => void;
+  onRescan: () => void;
   onOpenDashboard: () => void;
 }
 
@@ -43,14 +44,33 @@ export function HudDetails({
   onDockChange,
   onProgressBarToggle,
   onOpenRating,
+  onRescan,
   onOpenDashboard,
 }: HudDetailsProps): ReactElement {
   const TrackingIcon = snapshot.status === 'PAUSED' ? Play : Pause;
   return (
     <>
       <div className="fr-hud-overview">
-        <strong>{formatWordCount(snapshot.totalWords)} 字</strong>
-        <span>{formatEstimatedDuration(snapshot.estimatedDurationMs)}</span>
+        <span className="fr-hud-overview-main">
+          <strong>{formatWordCount(snapshot.totalWords)} 字</strong>
+          {snapshot.contentMode === 'DYNAMIC' && (
+            <span className="fr-hud-dynamic-badge">动态内容</span>
+          )}
+        </span>
+        <span className="fr-hud-overview-meta">
+          <span>{formatEstimatedDuration(snapshot.estimatedDurationMs)}</span>
+          {snapshot.contentMode === 'DYNAMIC' && (
+            <button
+              type="button"
+              className="fr-hud-rescan"
+              aria-label="重新扫描正文"
+              onClick={onRescan}
+            >
+              <RefreshCw size={11} aria-hidden="true" />
+              重扫
+            </button>
+          )}
+        </span>
       </div>
       <dl className="fr-hud-times">
         <div>

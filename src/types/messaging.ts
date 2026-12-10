@@ -116,11 +116,13 @@ export type InPageAssistPatch = Partial<Omit<InPageAssistState, 'pacerTargetWpm'
   pacerTargetWpm?: number;
 };
 
+export type ManualTrackingAction = 'START' | 'PAUSE' | 'RESUME' | 'STOP' | 'RESCAN';
+
 interface TabMessageMap {
   GET_ACTIVE_TAB_STATUS: { payload: EmptyPayload; response: ActiveTabStatus };
   SITE_RULE_UPDATED: { payload: EmptyPayload; response: ActiveTabStatus };
   MANUAL_TOGGLE_TRACKING: {
-    payload: { action: 'START' | 'PAUSE' | 'RESUME' | 'STOP' };
+    payload: { action: ManualTrackingAction };
     response: ActiveTabStatus;
   };
   UPDATE_INPAGE_ASSIST: {

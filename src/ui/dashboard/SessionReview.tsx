@@ -11,6 +11,7 @@ import {
   type SessionDetail,
 } from '@/storage/repositories/session-repo';
 import type { ComprehensionScore } from '@/types/domain';
+import { Badge } from '@/ui/primitives/Badge';
 import { Button } from '@/ui/primitives/Button';
 import { Card } from '@/ui/primitives/Card';
 import { cn } from '@/utils/cn';
@@ -83,9 +84,12 @@ export function SessionReview({
     <>
       <Card className="space-y-5 p-5 sm:p-6">
         <div className="space-y-1">
-          <p className="break-words text-sm text-fr-secondary tabular-nums">
-            {session.domain} · {formatDateTime(session.startedAt)}
-          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="break-words text-sm text-fr-secondary tabular-nums">
+              {session.domain} · {formatDateTime(session.startedAt)}
+            </p>
+            {session.contentMode === 'DYNAMIC' && <Badge tone="focused">动态学习</Badge>}
+          </div>
           <h2 className="text-xl leading-snug font-semibold break-words sm:text-2xl">
             {session.title}
           </h2>

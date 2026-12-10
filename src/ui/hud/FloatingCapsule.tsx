@@ -10,6 +10,7 @@ interface FloatingCapsuleProps {
   collapsed: boolean;
   minimized: boolean;
   topDocked: boolean;
+  dynamicWordToast?: number | null;
   pacerMode?: PacerMode;
   pacerTargetWpm: number;
   onMinimize: () => void;
@@ -22,6 +23,7 @@ export function FloatingCapsule({
   collapsed,
   minimized,
   topDocked,
+  dynamicWordToast,
   pacerMode,
   pacerTargetWpm,
   onMinimize,
@@ -42,6 +44,11 @@ export function FloatingCapsule({
 
   return (
     <div className="fr-hud-stack">
+      {dynamicWordToast && dynamicWordToast > 0 && !minimized && (
+        <span className="fr-hud-word-toast" role="status">
+          +{formatWordCount(dynamicWordToast)} 字
+        </span>
+      )}
       <div className={minimized ? 'fr-hud-minimized' : 'fr-hud-capsule'}>
         <button
           type="button"

@@ -368,7 +368,19 @@ export function registerContentTracking(
 
   async function toggle(action: unknown): Promise<MessageResult<ActiveTabStatus>> {
     if (action === 'START') await requestDetection('manual');
-    else if (action === 'PAUSE') {
+    else if (action === 'RESCAN') {
+      if (!controller || controller.getSnapshot().status === 'COMPLETED') {
+        await requestDetection('manual');
+      } else {
+        const { settings } = controls.getSnapshot();
+        const next = detectAndExtractArticle(document, url, {
+          baselineWpm: controller.baselineWpm,
+          minArticleWords: settings.minArticleWords,
+          forceManual: true,
+        });
+        if (next.isArticle) controller.syncArticle(next);
+      }
+    } else if (action === 'PAUSE') {
       stopDynamicSync();
       controller?.pause();
     } else if (action === 'RESUME') {

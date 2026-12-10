@@ -3,7 +3,7 @@ req_id: REQ-014
 title: "适配动态对话页的 HUD 提示、防打断自评、Pacer 动态续播与看板标识"
 milestone: M7
 priority: P1
-status: READY
+status: DONE
 zone: ZONE-UI-INPAGE + ZONE-UI-POPUP + ZONE-UI-DASHBOARD
 depends_on: [REQ-013]
 context_docs:
@@ -108,17 +108,17 @@ export type ManualTrackingAction = 'START' | 'PAUSE' | 'RESUME' | 'STOP' | 'RESC
 
 ## 7. 验收标准清单（Acceptance Criteria）
 
-- [ ] **AC-1（防打断自评）**：在 `contentMode === 'DYNAMIC'` 会话中，进度达到 90% 时不自动弹出理解度自评卡片；用户点击 HUD 详情中的「自评」按钮仍可正常评分。
-- [ ] **AC-2（动态增容提示）**：会话中 `totalWords` 新增 `>= 50` 字时，胶囊 HUD 温和展示 `+N 字` 并在 `3000ms` 后自动收起。
-- [ ] **AC-3（Pacer 续播）**：Pacer 播放至旧末尾或播放中途，正文追加新段落后调度列表自动包含新段落且当前高亮不跳回开头。
-- [ ] **AC-4（Popup 与看板）**：Popup 支持一键触发 `RESCAN` 并展示动态对话标签；看板正确标识动态学习会话。
-- [ ] **AC-5（工程门禁）**：`pnpm version:check && pnpm typecheck && pnpm lint && pnpm test && pnpm build` 全部 0 错误通过。
+- [x] **AC-1（防打断自评）**：在 `contentMode === 'DYNAMIC'` 会话中，进度达到 90% 时不自动弹出理解度自评卡片；用户点击 HUD 详情中的「自评」按钮仍可正常评分。
+- [x] **AC-2（动态增容提示）**：会话中 `totalWords` 新增 `>= 50` 字时，胶囊 HUD 温和展示 `+N 字` 并在 `3000ms` 后自动收起。
+- [x] **AC-3（Pacer 续播）**：Pacer 播放至旧末尾或播放中途，正文追加新段落后调度列表自动包含新段落且当前高亮不跳回开头。
+- [x] **AC-4（Popup 与看板）**：Popup 支持一键触发 `RESCAN` 并展示动态对话标签；看板正确标识动态学习会话。
+- [x] **AC-5（工程门禁）**：`pnpm version:check && pnpm typecheck && pnpm lint && pnpm test && pnpm build` 全部 0 错误通过。
 
 ---
 
 ## 8. Agent 交付收口检查单（Delivery & Writeback Checklist）
 
-- [ ] 已同步更新 `docs/knowledge/00-AI-CHEATSHEET.md`（若新增消息动作或 UI 规格）。
-- [ ] 已在 `docs/knowledge/dev-logs/REQ-014-dev-log.md` 写入带标准 YAML `exported_entrypoints` 头部的交接日志。
-- [ ] 已将本文档顶部 `status` 及 `docs/requirements/REQ-INDEX.md` 状态更新为 `DONE`。
-- [ ] 已按 `docs/standards/07-versioning-and-release.md` 在隔离 Worktree 内提交并运行 `pnpm version:suggest`，向用户呈报「合入 `main` 与版本号确认单」，仅在获批后合入 `main` 并清理 Worktree。
+- [x] 已同步更新 `docs/knowledge/00-AI-CHEATSHEET.md`（若新增消息动作或 UI 规格）。
+- [x] 已在 `docs/knowledge/dev-logs/REQ-014-dev-log.md` 写入带标准 YAML `exported_entrypoints` 头部的交接日志。
+- [x] 已将本文档顶部 `status` 及 `docs/requirements/REQ-INDEX.md` 状态更新为 `DONE`。
+- [x] 已按 `docs/standards/07-versioning-and-release.md` 在隔离 Worktree 内提交并运行 `pnpm version:suggest`，向用户呈报「合入 `main` 与版本号确认单」，仅在获批后合入 `main` 并清理 Worktree。

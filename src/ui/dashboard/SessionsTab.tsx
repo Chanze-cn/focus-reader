@@ -10,6 +10,7 @@ import {
   type SessionCursor,
   type SessionPageQuery,
 } from '@/storage/repositories/session-repo';
+import { Badge } from '@/ui/primitives/Badge';
 import { Button } from '@/ui/primitives/Button';
 import { Card } from '@/ui/primitives/Card';
 import { formatDuration } from '@/utils/format';
@@ -98,7 +99,14 @@ export function SessionsTab({
                     onClick={() => onSelect(session.id)}
                   >
                     <span className="min-w-0 flex-1">
-                      <span className="block font-medium break-words">{session.title}</span>
+                      <span className="flex flex-wrap items-center gap-2 font-medium break-words">
+                        <span>{session.title}</span>
+                        {session.contentMode === 'DYNAMIC' && (
+                          <Badge tone="focused" className="shrink-0">
+                            动态学习
+                          </Badge>
+                        )}
+                      </span>
                       <span className="block text-xs leading-relaxed break-words text-fr-secondary tabular-nums">
                         {session.domain} · {formatDateTime(session.startedAt)}
                       </span>
