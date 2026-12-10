@@ -1,6 +1,7 @@
 # FocusReader（清读）
 
 [![CI](https://github.com/Chanze-cn/focus-reader/actions/workflows/ci.yml/badge.svg)](https://github.com/Chanze-cn/focus-reader/actions/workflows/ci.yml)
+[![Latest Release](https://img.shields.io/github/v/release/Chanze-cn/focus-reader?label=Download%20Extension&color=0D9488)](https://github.com/Chanze-cn/focus-reader/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-0D9488.svg)](./LICENSE)
 [![Manifest V3](https://img.shields.io/badge/Chromium-Manifest%20V3-0284C7.svg)](https://developer.chrome.com/docs/extensions/develop/migrate/what-is-mv3)
 [![Local First](https://img.shields.io/badge/Privacy-100%25%20Local--First-14B8A6.svg)](./docs/knowledge/02-system-architecture.md)
@@ -12,11 +13,30 @@
 
 ---
 
-## 1. 当前版本与功能规划
+## 1. 快速下载与安装（CI 自动构建包）
 
-`REQ-001` 已提供可加载的 MV3 扩展、Popup 和看板骨架、本地存储与消息总线。看板可切换并保存浅色、暖纸色和深色主题，也可跟随系统。
+本项目已配置 GitHub Actions 自动打包流水线（[`.github/workflows/ci.yml`](./.github/workflows/ci.yml)）：**每次推送到 `main` 分支**（或手动触发工作流），在通过类型检查、Lint、单元测试与生产构建后，都会自动打包最新 Chromium MV3 插件包并同步发布。
 
-后续里程碑按下列功能推进。
+### 方式一：从 GitHub Releases 直接下载最新版（推荐，免登录）
+
+- **一键直链下载**：[`focus-reader-chrome-mv3.zip`](https://github.com/Chanze-cn/focus-reader/releases/download/latest/focus-reader-chrome-mv3.zip)
+- **查看发布说明与 SHA-256 校验**：[GitHub Releases (`latest`)](https://github.com/Chanze-cn/focus-reader/releases/latest)
+
+**在 Chrome / Edge 中安装**：
+1. 下载 `focus-reader-chrome-mv3.zip` 并解压到一个固定本地文件夹（不要删除该解压目录）。
+2. 浏览器地址栏访问 `chrome://extensions`（Edge 访问 `edge://extensions`）。
+3. 打开右上角 **「开发者模式（Developer mode）」**。
+4. 点击 **「加载已解压的扩展程序（Load unpacked）」**，选择刚解压出来的文件夹即可使用。
+
+### 方式二：从 GitHub Actions 下载指定提交的构建产物
+
+如需回溯某个特定 `main` 提交的构建包，可进入 [GitHub Actions — CI](https://github.com/Chanze-cn/focus-reader/actions/workflows/ci.yml)，点开对应运行记录，在页面底部的 **Artifacts** 区域下载 `focus-reader-chrome-mv3-v<version>-<sha>`（默认保留 30 天，需登录 GitHub）。
+
+---
+
+## 2. 当前版本与核心功能
+
+当前版本 `v1.0.0` 已完整交付全部核心能力（`REQ-001` ~ `REQ-011`）：
 
 - **智能文章识别与精准预估**：自动识别网页长文/技术专栏（支持一键手动开启与域名黑白名单），精准统计中英混排字数（代码块智能降权）并基于个人基线预估读完耗时。
 - **后台无感注意力四态引擎**：纯页面行为信号推断每秒状态 —— **专注阅读（`FOCUSED`）**、**快速扫读（`SKIMMING`）**、**卡顿挣扎（`STALLED`）**、**切出/走神（`DISTRACTED`）**，清晰对比「实际专注耗时 vs 页面总停留时长」。
@@ -26,7 +46,7 @@
 
 ---
 
-## 2. 提示词归档中心与一句话驱动开发
+## 3. 提示词归档中心与一句话驱动开发
 
 项目所有人类启动指令与多 Agent 协作模板均已归档在 **[`docs/prompts/`](./docs/prompts/INDEX.md)** 中，任何 Agent 进仓查阅 [`docs/prompts/INDEX.md`](./docs/prompts/INDEX.md) 即可匹配每一类研发工作对应的标准提示词模板：
 
@@ -47,7 +67,7 @@
 
 ---
 
-## 3. 项目文档体系全景导航
+## 4. 项目文档体系全景导航
 
 ```text
 focus-reader/
@@ -97,7 +117,7 @@ focus-reader/
 
 ---
 
-## 4. 本地开发与浏览器加载说明
+## 5. 本地开发与手动构建
 
 使用 Node.js 22.13 或更新的 LTS 版本，以及 `package.json` 指定的 pnpm 版本。
 
@@ -122,7 +142,7 @@ pnpm zip
 
 ---
 
-## 5. 参与开源贡献与协议（Contributing & License）
+## 6. 参与开源贡献与协议（Contributing & License）
 
 - 欢迎提交 Issue 与 Pull Request！参与开发前请参阅 [`CONTRIBUTING.md`](./CONTRIBUTING.md) 与 [`AGENTS.md`](./AGENTS.md)。
 - 本项目基于 **[MIT License](./LICENSE)** 开源发布。
