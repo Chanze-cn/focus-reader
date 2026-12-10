@@ -54,14 +54,20 @@ describe('version-core (SemVer 2.0.0 + Chromium MV3)', () => {
     });
   });
 
-  it('keeps pre-launch (0.x.y) suggestions below 1.0.0 even on breaking changes', () => {
+  it('defaults pre-launch (0.x.y) functional suggestions to PATCH and stays below 1.0.0', () => {
     const breakingSuggestion = suggestNextVersion('0.0.1', [
       { subject: 'feat(storage)!: change backup format' },
     ]);
     expect(breakingSuggestion.isPreLaunch).toBe(true);
-    expect(breakingSuggestion.recommendedLevel).toBe('minor');
-    expect(breakingSuggestion.recommendedVersion).toBe('0.1.0');
+    expect(breakingSuggestion.recommendedLevel).toBe('patch');
+    expect(breakingSuggestion.recommendedVersion).toBe('0.0.2');
     expect(breakingSuggestion.options.some((o) => o.level === 'major')).toBe(false);
+
+    const featSuggestion = suggestNextVersion('0.0.3', [
+      { subject: 'feat(storage): sync dynamic article metadata' },
+    ]);
+    expect(featSuggestion.recommendedLevel).toBe('patch');
+    expect(featSuggestion.recommendedVersion).toBe('0.0.4');
 
     const fixSuggestion = suggestNextVersion('0.0.1', [{ subject: 'fix(hud): prevent flicker' }]);
     expect(fixSuggestion.recommendedLevel).toBe('patch');
