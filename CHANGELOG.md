@@ -8,6 +8,11 @@ alongside Chromium Manifest V3 version constraints (see [`docs/standards/07-vers
 
 ## [Unreleased]
 
+## [0.0.3] - 2026-12-10
+
+### Added
+- **tracker**: support dynamic content sync, internal scroll, and input protection [REQ-012]
+
 ## [0.0.2] - 2026-12-10
 
 ### Added
