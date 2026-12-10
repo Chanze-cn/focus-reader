@@ -356,4 +356,49 @@ describe('detectAndExtractArticle', () => {
       cjkCharCount: 300,
     });
   });
+
+  it('should aggregate multi-turn conversation articles and exclude editable prompt inputs', () => {
+    render(`
+      <main id="chat-main">
+        <div id="turns">
+          <article class="turn"><p>${'问'.repeat(60)}</p></article>
+          <article class="turn"><p>${'答'.repeat(160)}</p><p>${'解'.repeat(120)}</p></article>
+          <article class="turn"><p>${'续'.repeat(140)}</p></article>
+        </div>
+        <div class="composer">
+          <textarea>${'草'.repeat(200)}</textarea>
+          <input value="${'输'.repeat(100)}" />
+          <div contenteditable="true"><p>${'编'.repeat(150)}</p></div>
+          <div role="textbox"><p>${'框'.repeat(120)}</p></div>
+        </div>
+      </main>
+    `);
+    const result = detect({}, 'https://chat.example.com/c/123');
+    expect(result).toMatchObject({
+      isArticle: true,
+      rootElement: document.querySelector('#turns'),
+      totalWords: 480,
+      cjkCharCount: 480,
+    });
+    expect(result.paragraphs).toHaveLength(4);
+  });
+
+  it('should aggregate multi-turn articles inside custom wrapper elements up to main', () => {
+    render(`
+      <main id="ai-app">
+        <chat-history>
+          <article><p>${'一'.repeat(120)}</p></article>
+          <article><p>${'二'.repeat(120)}</p></article>
+          <article><p>${'三'.repeat(120)}</p></article>
+        </chat-history>
+      </main>
+    `);
+    const result = detect({}, 'https://gemini.example.com/app/abc');
+    expect(result).toMatchObject({
+      isArticle: true,
+      rootElement: document.querySelector('#ai-app'),
+      totalWords: 360,
+    });
+    expect(result.paragraphs).toHaveLength(3);
+  });
 });

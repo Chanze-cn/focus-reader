@@ -3,7 +3,7 @@ req_id: REQ-012
 title: "实现动态增容与 AI 对话页的正文聚合、内部滚动容器追踪与输入态保护"
 milestone: M7
 priority: P0
-status: READY
+status: DONE
 zone: ZONE-DETECTOR + ZONE-TRACKER
 depends_on: [REQ-011]
 context_docs:
@@ -157,18 +157,18 @@ export class SessionController {
 
 ## 7. 验收标准清单（Acceptance Criteria）
 
-- [ ] **AC-1（多轮对话提取）**：包含 3 轮独立 `<article>` 与底部 `textarea` / `contenteditable` 输入框的模拟 AI 对话页面，`detectAndExtractArticle` 能完整聚合全部 3 轮正文且不含输入框文字。
-- [ ] **AC-2（内部滚动容器）**：当 `window` 不可滚而内部 `div`（`overflow-y: auto`）可滚时，`SignalCollector` 正确追踪该容器的 `scrollTop`、`maxScrollRatio`、视口可见段落、扫读速度与回读事件。
-- [ ] **AC-3（增量追踪与防重计）**：会话启动时 500 字，读完 400 字后动态追加 1000 字新段落，`totalWords` 更新为 1500，`readWords` 保持 400 不重复累加、`progressRatio` 平滑回落至 `400/1500`，继续阅读新增段落后进度可推进至 100%。
-- [ ] **AC-4（输入态保护）**：焦点处于 `textarea` 或 `contenteditable` 并持续按键 30 秒期间，不触发 `STALLED` 卡顿、不累加 `focusedMs` 与 `readWords`；移出焦点恢复阅读后正常恢复追踪。
-- [ ] **AC-5（延迟唤醒）**：初始空白页在打开 12 秒后插入 500 字长文，插件能自动激活追踪会话（非黑名单/非手动模式下）。
-- [ ] **AC-6（工程门禁）**：`pnpm version:check && pnpm typecheck && pnpm lint && pnpm test && pnpm build` 全部 0 错误通过。
+- [x] **AC-1（多轮对话提取）**：包含 3 轮独立 `<article>` 与底部 `textarea` / `contenteditable` 输入框的模拟 AI 对话页面，`detectAndExtractArticle` 能完整聚合全部 3 轮正文且不含输入框文字。
+- [x] **AC-2（内部滚动容器）**：当 `window` 不可滚而内部 `div`（`overflow-y: auto`）可滚时，`SignalCollector` 正确追踪该容器的 `scrollTop`、`maxScrollRatio`、视口可见段落、扫读速度与回读事件。
+- [x] **AC-3（增量追踪与防重计）**：会话启动时 500 字，读完 400 字后动态追加 1000 字新段落，`totalWords` 更新为 1500，`readWords` 保持 400 不重复累加、`progressRatio` 平滑回落至 `400/1500`，继续阅读新增段落后进度可推进至 100%。
+- [x] **AC-4（输入态保护）**：焦点处于 `textarea` 或 `contenteditable` 并持续按键 30 秒期间，不触发 `STALLED` 卡顿、不累加 `focusedMs` 与 `readWords`；移出焦点恢复阅读后正常恢复追踪。
+- [x] **AC-5（延迟唤醒）**：初始空白页在打开 12 秒后插入 500 字长文，插件能自动激活追踪会话（非黑名单/非手动模式下）。
+- [x] **AC-6（工程门禁）**：`pnpm version:check && pnpm typecheck && pnpm lint && pnpm test && pnpm build` 全部 0 错误通过。
 
 ---
 
 ## 8. Agent 交付收口检查单（Delivery & Writeback Checklist）
 
-- [ ] 已同步更新 `docs/knowledge/03-attention-and-wpm-engine.md` 与 `docs/knowledge/00-AI-CHEATSHEET.md` 中的动态增容、内部滚动容器与输入态豁免规则。
-- [ ] 已在 `docs/knowledge/dev-logs/REQ-012-dev-log.md` 写入带标准 YAML `exported_entrypoints` 头部的交接日志。
-- [ ] 已将本文档顶部 `status` 及 `docs/requirements/REQ-INDEX.md` 状态更新为 `DONE`。
+- [x] 已同步更新 `docs/knowledge/03-attention-and-wpm-engine.md` 与 `docs/knowledge/00-AI-CHEATSHEET.md` 中的动态增容、内部滚动容器与输入态豁免规则。
+- [x] 已在 `docs/knowledge/dev-logs/REQ-012-dev-log.md` 写入带标准 YAML `exported_entrypoints` 头部的交接日志。
+- [x] 已将本文档顶部 `status` 及 `docs/requirements/REQ-INDEX.md` 状态更新为 `DONE`。
 - [ ] 已按 `docs/standards/07-versioning-and-release.md` 在隔离 Worktree 内提交并运行 `pnpm version:suggest`，向用户呈报「合入 `main` 与版本号确认单」，仅在获批后合入 `main` 并清理 Worktree。

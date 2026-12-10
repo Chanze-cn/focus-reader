@@ -23,6 +23,7 @@ import { estimateReadingDurationMs } from '@/core/detector/word-counter';
 import { calculateReadingWpm, calculateRemainingEstimatedMs } from './wpm-calculator';
 
 const HEARTBEAT_INTERVAL_MS = 5_000;
+const DYNAMIC_CONTENT_MIN_GROWTH_WORDS = 50;
 const STATE_TIME_FIELD = {
   FOCUSED: 'focusedMs',
   SKIMMING: 'skimmingMs',
@@ -93,11 +94,16 @@ export class SessionController {
   private pacerTargetWpm: number | null = null;
   private displayBaselineWpm: number;
   private popupInspectionUntil = -Infinity;
+  private currentArticle: ArticleDetectionResult;
+  private readonly initialTotalWords: number;
+  private dynamicContent = false;
 
   constructor(private readonly options: SessionControllerOptions) {
     const { document, article, sessionId, url, triggerMode, baselineWpm, transport } = options;
     if (!document.defaultView) throw new Error('Reading sessions require a browser window');
     this.view = document.defaultView;
+    this.currentArticle = article;
+    this.initialTotalWords = article.totalWords;
     this.displayBaselineWpm = baselineWpm;
     this.clock = options.now ?? (() => Math.round(performance.timeOrigin + performance.now()));
     this.startedAt = this.lastTickAt = this.lastHeartbeatAt = this.clock();
@@ -127,11 +133,66 @@ export class SessionController {
   }
 
   get article(): { rootElement: HTMLElement | null; paragraphs: readonly ParagraphMeta[] } {
-    return this.options.article;
+    return this.currentArticle;
+  }
+
+  get isDynamicContent(): boolean {
+    return this.dynamicContent;
   }
 
   get baselineWpm(): number {
     return this.options.baselineWpm;
+  }
+
+  syncArticle(nextArticle: ArticleDetectionResult): boolean {
+    if (this.status === 'COMPLETED' || !nextArticle.isArticle || nextArticle.paragraphs.length === 0) {
+      return false;
+    }
+    const prev = this.currentArticle;
+    const nextTotalWords = Math.max(prev.totalWords, nextArticle.totalWords);
+    const nextCjk = Math.max(prev.cjkCharCount, nextArticle.cjkCharCount);
+    const nextLatin = Math.max(prev.latinWordCount, nextArticle.latinWordCount);
+    const nextTitle = nextArticle.title || prev.title;
+    const paragraphsChanged =
+      nextArticle.paragraphs.length !== prev.paragraphs.length ||
+      nextArticle.paragraphs.some((paragraph, index) => {
+        const previous = prev.paragraphs[index];
+        return (
+          !previous ||
+          previous.element !== paragraph.element ||
+          previous.wordCount !== paragraph.wordCount
+        );
+      });
+    const changed =
+      nextTotalWords !== prev.totalWords ||
+      nextTitle !== prev.title ||
+      nextArticle.rootElement !== prev.rootElement ||
+      paragraphsChanged;
+    if (!changed) return false;
+
+    if (nextTotalWords - this.initialTotalWords >= DYNAMIC_CONTENT_MIN_GROWTH_WORDS) {
+      this.dynamicContent = true;
+    }
+
+    this.currentArticle = {
+      ...nextArticle,
+      title: nextTitle,
+      totalWords: nextTotalWords,
+      cjkCharCount: nextCjk,
+      latinWordCount: nextLatin,
+      estimatedDurationMs: estimateReadingDurationMs(nextTotalWords, this.options.baselineWpm),
+    };
+    this.progress.syncParagraphs(this.currentArticle.paragraphs);
+    this.collector?.updateParagraphs(
+      this.currentArticle.paragraphs,
+      this.currentArticle.rootElement,
+    );
+    this.counters.progressRatio = Math.min(
+      1,
+      this.counters.readWords / Math.max(this.currentArticle.totalWords, 1),
+    );
+    this.publish();
+    return true;
   }
 
   updateDisplayBaseline(baselineWpm: number): void {
@@ -149,7 +210,8 @@ export class SessionController {
   }
 
   getSnapshot(): LiveSessionSnapshot {
-    const { article, baselineWpm, sessionId } = this.options;
+    const { baselineWpm, sessionId } = this.options;
+    const article = this.currentArticle;
     const counters = this.counters;
     const currentWpm = calculateReadingWpm(counters).focusedWpm;
     return {
@@ -276,9 +338,9 @@ export class SessionController {
   private startSampling(): void {
     this.collector = new SignalCollector(
       this.options.document,
-      this.options.article.paragraphs,
+      this.currentArticle.paragraphs,
       this.clock,
-      this.options.article.rootElement,
+      this.currentArticle.rootElement,
     );
     const schedule = this.options.setInterval ?? this.view.setInterval.bind(this.view);
     this.timer = schedule(() => {
@@ -355,7 +417,7 @@ export class SessionController {
           : 0;
     this.anchor = anchor;
 
-    if (!boundary && this.visible && sample.isWindowFocused) {
+    if (!boundary && this.visible && sample.isWindowFocused && !sample.isEditingInput) {
       this.queueDiagnostic(this.diagnostics.observeScroll(offset, sample.scrollY, anchor));
     }
     this.state = boundary
@@ -389,7 +451,7 @@ export class SessionController {
     counters.focusedReadWords += this.state === 'FOCUSED' ? words : 0;
     counters.progressRatio = Math.min(
       1,
-      counters.readWords / Math.max(this.options.article.totalWords, 1),
+      counters.readWords / Math.max(this.currentArticle.totalWords, 1),
     );
     if (this.visible)
       counters.maxScrollRatio = Math.max(counters.maxScrollRatio, sample.maxScrollRatio);

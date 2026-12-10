@@ -127,6 +127,20 @@ describe('evaluateAttentionTick', () => {
       'STALLED',
     );
   });
+
+  it('should treat active input editing as DISTRACTED to prevent false stalling or skimming', () => {
+    expect(
+      evaluateAttentionTick(
+        {
+          ...signals,
+          isEditingInput: true,
+          currentAnchorParagraphDwellMs: 60_000,
+          recent3sEstimatedTransientWpm: 2_000,
+        },
+        { ...context, recentRegressionCount: 3 },
+      ),
+    ).toBe('DISTRACTED');
+  });
 });
 
 describe('ReadingProgress', () => {
@@ -150,5 +164,44 @@ describe('ReadingProgress', () => {
     expect(progress.expectedUnreadMs(paragraphs)).toBe(8_000);
     expect(progress.advance(paragraphs, 'FOCUSED', 500)).toBe(10);
     expect(progress.advance(paragraphs, 'FOCUSED', 2_000)).toBe(0);
+  });
+
+  it('should preserve read identity on minor updates and count only incremental words on streaming growth', () => {
+    const progress = new ReadingProgress();
+    const elA = {} as HTMLElement;
+    const elB = {} as HTMLElement;
+    const initialA: ParagraphMeta = {
+      index: 0,
+      element: elA,
+      wordCount: 100,
+      expectedReadMs: 4_000,
+      previewText: '段A',
+      isCodeBlock: false,
+    };
+
+    expect(progress.advance([initialA], 'FOCUSED', 1_000)).toBe(100);
+    expect(progress.advance([initialA], 'FOCUSED', 1_000)).toBe(0);
+
+    // Minor edit (< 20 words or < 25%): must NOT re-credit
+    const minorA: ParagraphMeta = { ...initialA, index: 1, wordCount: 115, expectedReadMs: 4_600 };
+    progress.syncParagraphs([minorA]);
+    expect(progress.expectedUnreadMs([minorA])).toBe(0);
+    expect(progress.advance([minorA], 'FOCUSED', 5_000)).toBe(0);
+
+    // Significant streaming growth (>= 20 words AND >= 25%): credit ONLY the +60 delta
+    const grownA: ParagraphMeta = { ...initialA, index: 1, wordCount: 160, expectedReadMs: 8_000 };
+    const appendedB: ParagraphMeta = {
+      index: 2,
+      element: elB,
+      wordCount: 80,
+      expectedReadMs: 4_000,
+      previewText: '段B',
+      isCodeBlock: false,
+    };
+    progress.syncParagraphs([grownA, appendedB]);
+    expect(progress.expectedUnreadMs([grownA])).toBe(3_000);
+    expect(progress.advance([grownA], 'FOCUSED', 1_000)).toBe(60);
+    expect(progress.advance([grownA], 'FOCUSED', 1_000)).toBe(0);
+    expect(progress.advance([appendedB], 'FOCUSED', 1_000)).toBe(80);
   });
 });

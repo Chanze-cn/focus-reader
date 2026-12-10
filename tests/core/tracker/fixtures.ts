@@ -5,6 +5,7 @@ import type { ParagraphMeta } from '@/types/domain';
 export class TestIntersectionObserver {
   static instances: TestIntersectionObserver[] = [];
   readonly observe = vi.fn();
+  readonly unobserve = vi.fn();
   readonly disconnect = vi.fn();
 
   constructor(

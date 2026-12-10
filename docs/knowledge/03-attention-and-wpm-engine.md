@@ -2,8 +2,8 @@
 doc_id: KB-03
 title: 注意力四态状态机、中英计字与阅读提速算法规范
 status: ACTIVE
-last_updated: 2026-12-09
-related_reqs: [REQ-002, REQ-003, REQ-004, REQ-006, REQ-007, REQ-009, REQ-010]
+last_updated: 2026-12-10
+related_reqs: [REQ-002, REQ-003, REQ-004, REQ-006, REQ-007, REQ-009, REQ-010, REQ-012]
 ---
 
 # 03. 注意力四态状态机、中英计字与阅读提速算法规范（Core Algorithms Spec）
@@ -24,7 +24,7 @@ related_reqs: [REQ-002, REQ-003, REQ-004, REQ-006, REQ-007, REQ-009, REQ-010]
 
 ### 1.2 正文容器定位与评分启发式算法
 1. `src/core/detector/content-extractor.ts#extractArticleContent` 按顺序比较含可读文本块的正文语义容器（`article`、`[role="article"]`、`.post-content`、`.article-content`、`.markdown-body`）、主区域（`main`、`[role="main"]`）、以及一般块级祖先容器。
-2. 清洗时跳过导航、表单、侧栏、评论等干扰子树及通过 `hidden`、`aria-hidden`、`display: none`、`visibility: hidden/collapse` 或 `content-visibility: hidden` 隐藏的元素。`body`、`main`、`article` 及对应 `role` 的语义根跳过类名噪声判定。普通容器按词元检查 ID 与类名，并跳过 `has-`、`with-`、`no-`、`layout-`、`page-` 布局修饰词。选取同优先级下得分最高的候选，得分为 `纯文本长度 × (1 - linkDensity)`。密度以清洗后的整个容器计算，分子为链接文字的字符串长度，分母为容器文本的字符串长度，两者均去除空白。
+2. 清洗时跳过导航、表单、侧栏、评论、可编辑输入控件（`textarea`、`input`、`[contenteditable]`、`[role="textbox"]`）等干扰子树及通过 `hidden`、`aria-hidden`、`display: none`、`visibility: hidden/collapse` 或 `content-visibility: hidden` 隐藏的元素。`body`、`main`、`article` 及对应 `role` 的语义根跳过类名噪声判定。普通容器按词元检查 ID 与类名，并跳过 `has-`、`with-`、`no-`、`layout-`、`page-` 布局修饰词。选取同优先级下得分最高的候选，得分为 `纯文本长度 × (1 - linkDensity)`。当最佳容器为 `ARTICLE_SELECTOR` 且其所属 `<main>` / `[role="main"]`（或共同祖先）下存在 `>= 2` 个独立、低链接密度（`< 0.45`）的实质正文 `ARTICLE_SELECTOR` 块时，自动聚合到它们的最近公共容器（多轮 AI 对话流聚合）。密度以清洗后的整个容器计算，分子为链接文字的字符串长度，分母为容器文本的字符串长度，两者均去除空白。
 3. 自动模式要求 `totalWords >= minArticleWords`（默认 300）、`linkDensity < 0.45`、且至少有 3 个折算字数大于 0 的文本块。密度不达标返回 `HIGH_LINK_DENSITY`，字数或文本块数不达标返回 `INSUFFICIENT_WORDS`。
 
 ### 1.3 段落分块映射（Paragraph Block Indexing）
@@ -67,14 +67,16 @@ export interface ParagraphMeta {
 
 单纯用 `scrollY / scrollHeight` 会把“一口气把滚动条拉到底”误判为“读完了 100%”。因此我们区分 **`maxScrollRatio`（正文最深滚动比例）** 与 **`progressRatio`（真实阅读覆盖进度）**：
 
-1. **活跃阅读视口带（Active Reading Viewport Band）**：
-   - 定义浏览器视口高度 `vh` 的 **`10% ~ 80%`** 区间为核心视线阅读区。
-   - `SignalCollector` 将视口高度的 10% 和 20% 换算为上下负像素边距，用 `IntersectionObserver` 和阈值 `[0, 0.25, 0.5, 0.75, 1]` 追踪 `visibleParagraphs`。视口高度变化时更新观察器。
-2. **段落已读判定（Paragraph Read Qualification）**：
+1. **活跃阅读视口带（Active Reading Viewport Band）与内部滚动容器**：
+   - 定义可视区域高度的 **`10% ~ 80%`** 区间为核心视线阅读区。
+   - `SignalCollector` 在初始化、`resize` 或 `updateParagraphs()` 时通过 `resolveScrollContainer(rootElement, doc)` 向上查找最近可滚动祖先（`overflowY` 为 `auto|scroll|overlay` 且 `scrollHeight > clientHeight + 16`），否则回退到 `window`。命中内部滚动容器时，`scroll` 监听、`scrollTop`、`clientHeight`、`IntersectionObserver` 的 `root` 与视口中心坐标（`rect.top + clientHeight * 0.45`）均以该容器为准。
+   - `SignalCollector` 将视口高度的 10% 和 20% 换算为上下负像素边距，用 `IntersectionObserver` 和阈值 `[0, 0.25, 0.5, 0.75, 1]` 追踪 `visibleParagraphs`。
+2. **段落已读判定（Paragraph Read Qualification）与动态增量合并**：
    - 当某段落处于活跃视口带且当前系统状态为 `FOCUSED` 或 `SKIMMING` 时，按可见、未读且字数为正的段落字数权重分配本次推进时长。全部可见段落均已读时，推进字数为 0。
-   - 当某段落累计有效暴露时长达到 `0.25 × expectedReadMs` 时，`ReadingProgress` 将其 `wordCount` 一次性计入 `readWords`。若该 Tick 为 `FOCUSED`，相同字数计入 `focusedReadWords`。
+   - `ReadingProgress` 以段落 DOM 引用（`WeakMap<HTMLElement, ParagraphTrackState>`）维护已读身份。累计有效暴露时长达到 `0.25 × expectedReadMs` 时一次性计入待读字数；`syncParagraphs` 在动态增容时对已读段增幅 `< 20` 字或 `< 25%` 保持已读不重计，对流式显著增长（`>= 20` 字且 `>= 25%`）仅把增量字数作为待读余量。
+   - `SessionController.syncArticle` 对同会话总字数保持单调不减（防虚拟列表卸载旧段回退），当净增 `>= 50` 字时标记 `isDynamicContent = true`；内容端在 8 秒快探后转入低开销 `1500ms` 延迟唤醒观察器，并在会话活跃期间以 `1200ms` 防抖 / `4000ms` 流式保底（净增 `>= 30` 字）同步正文。
    - 真实阅读覆盖进度为 `progressRatio = clamp(readWords / totalWords, 0, 1)`。
-3. **正文滚动深度**按可见期间最深滚动位置除以 `正文底边的文档坐标 - 视口高度`，再限制到 `[0, 1]`。正文脱离文档、正文高度不超过视口或底边已在首屏内时，分母回退为整页可滚动高度。整页不可滚动时取 0。
+3. **正文滚动深度**：命中内部滚动容器时按 `deepestScrollY / (container.scrollHeight - container.clientHeight)` 计算并钳位至 `[0, 1]`；`window` 模式下按可见期间最深滚动位置除以 `正文底边的文档坐标 - 视口高度`，正文脱离文档、正文高度不超过视口或底边已在首屏内时回退为整页可滚动高度，不可滚动时取 0。
 
 ---
 
@@ -92,6 +94,7 @@ export interface ParagraphMeta {
 - `recent3sEstimatedTransientWpm: number`（以主导段位置估算跨越字数，主导段取距活跃视口中心最近的可见段落）
 - `currentViewportExpectedReadMs: number`（当前视口内所有可见未读完段落的合计预期阅读耗时）
 - `currentAnchorParagraphDwellMs: number`（视线停留在同一主导段落组未向下推进的持续毫秒数）
+- `isEditingInput?: boolean`（焦点处于 `input`/`textarea`/`select`/`contenteditable`/`[role="textbox"]` 且支持穿透一层 Shadow DOM `activeElement`，或近 `2000ms` 内发生过可编辑区输入）
 - `context.recentRegressionCount: number`（过去 15 秒内有效回读次数）
 
 ### 4.2 四态判定优先级与状态转移规则（按优先级从高到低匹配）
@@ -109,8 +112,9 @@ stateDiagram-v2
     DISTRACTED --> FOCUSED: 重新切回聚焦并产生阅读滚动/交互
 ```
 
-1. **优先级 1：`DISTRACTED`（失焦 / 走神离开）**
+1. **优先级 1：`DISTRACTED`（失焦 / 走神离开 / 输入态豁免）**
    满足以下任一条件即刻判定为 `DISTRACTED`：
+   - `isEditingInput === true`（用户正在输入框或富文本编辑器撰写内容，重置 `anchorDwellMs = 0`，不累加专注/卡顿/已读字数，避免写 Prompt 污染 WPM 或触发误卡顿）；
    - `!isTabVisible`（切换到了其他浏览器标签页或最小化浏览器）；
    - `!isWindowFocused && unfocusedDurationMs >= 3000`（切去其他桌面软件超过 3 秒宽限期，保留 3 秒宽限是为了兼容用户偶尔点一下旁边的笔记窗口或查词弹窗）；
    - **超时发呆静默**：`idleDurationMs > Math.clamp(currentViewportExpectedReadMs * 1.8, 30_000, 75_000)`（即屏幕完全无滚动、无鼠标移动、无选词按键的时间，已经超过读完当前整屏文字所需时间的 1.8 倍，上下限约束在 30 秒 ~ 75 秒之间）。

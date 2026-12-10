@@ -46,9 +46,9 @@ max_lines_budget: 200
 | **自动激活门槛** | `isArticle` | HTTP(S) 且未命中内置 URL 排除，`totalWords >= minArticleWords`（默认 300）&& `linkDensity < 0.45` && 有效文本块 `>= 3`。手动或白名单用 `forceManual: true`，HTTP(S) 折算字数 `>= 30`。 |
 | **站点规则冲突** | `resolveTriggerPolicy` | 最长命中 pattern 优先，等长时 `BLOCK` 优先。无命中时由设置返回 `AUTO` 或 `MANUAL_WAIT`。 |
 | **预估阅读耗时** | `estimatedDurationMs` | `(totalWords / baselineWpm) * 60000`（初始默认 `baselineWpm = 220`） |
-| **微活动与正文滚深** | `hasMicroActivity` / `maxScrollRatio` | 收到交互后 `<=10s` 为有微活动。可见期间最深滚动位置 ÷ 正文底边距首屏底边的滚动距离（`[0,1]`）。正文短或失效时用整页可滚动高度。 |
-| **段落已读判定** | `readWords` / `progressRatio` | 段落处于 `10%~80%` 活跃视口且在 `FOCUSED\|SKIMMING` 累计停留 `>= 0.25 * expectedReadMs`。推进时长按可见、未读且字数为正的段落加权。 |
-| **1. 失焦分心态** | `DISTRACTED` | `!isTabVisible` \|\| (`!isWindowFocused` >= `3000ms`) \|\| `idleMs > clamp(viewportExpectedMs*1.8, 30s, 75s)`。可见标签页使用 `touchPopupInspection()` 提供默认 3 秒失焦豁免。 |
+| **微活动与正文滚深** | `hasMicroActivity` / `maxScrollRatio` | 收到交互后 `<=10s` 为有微活动。`resolveScrollContainer` 自动识别内部可滚容器（`overflowY: auto/scroll/overlay` 且溢出 `>16px`），命中时按容器 `scrollTop/(scrollHeight-clientHeight)`，否则按正文底边或整页可滚高度（`[0,1]`）。 |
+| **段落已读与动态同步** | `readWords` / `progressRatio` | 段落处于 `10%~80%` 活跃视口且在 `FOCUSED\|SKIMMING` 累计停留 `>= 0.25 * expectedReadMs`。`ReadingProgress` 按 DOM 引用维护身份，`syncParagraphs` 对流式增长 `>=20` 字且 `>=25%` 仅计增量；会话 `syncArticle` 单调保底且净增 `>=50` 字标为动态会话。 |
+| **1. 失焦/输入豁免** | `DISTRACTED` | `isEditingInput`（含 1 层 Shadow DOM 输入框与 2s 宽限） \|\| `!isTabVisible` \|\| (`!isWindowFocused` >= `3000ms`) \|\| `idleMs > clamp(viewportExpectedMs*1.8, 30s, 75s)`。可见标签页使用 `touchPopupInspection()` 提供默认 3 秒失焦豁免。 |
 | **2. 快速扫读态** | `SKIMMING` | 非分心且近 3s 视口扫过瞬时字速 `> max(baselineWpm * 3.2, 650)` |
 | **3. 卡顿停滞态** | `STALLED` | 非分心且有微操作，同一主导段停留 `> max(expectedMs * 2.5, 20000ms)` 或 15s 内回读 `>= 2` 次 |
 | **4. 专注阅读态** | `FOCUSED` | 除上述三态外的平稳推进与合理屏内静读；**专注率** `focusRate = focusedMs / max(tabVisibleMs, 1)` |
@@ -103,10 +103,10 @@ max_lines_budget: 200
 | :--- | :--- | :--- | :--- |
 | 全局类型契约（冻结共享区） | `src/types/{domain,storage,messaging}.ts` | `pnpm typecheck` | `KB-01`, `KB-02`, `KB-04` |
 | 站点黑白名单匹配 | `src/core/site-rules/rule-matcher.ts#resolveTriggerPolicy` | `tests/core/site-rules/rule-matcher.test.ts` | `KB-04` §2.2, `REQ-002` |
-| 文章检测与正文 DOM 映射 | `src/core/detector/article-detector.ts#detectAndExtractArticle`、`src/core/detector/content-extractor.ts#extractArticleContent` | `tests/core/detector/article-detector.test.ts` | `KB-03` §1, `REQ-002` |
+| 文章检测与正文 DOM 映射（含多轮聚合） | `src/core/detector/article-detector.ts#detectAndExtractArticle`、`src/core/detector/content-extractor.ts#extractArticleContent` | `tests/core/detector/article-detector.test.ts` | `KB-03` §1, `REQ-002`, `REQ-012` |
 | 中英混合计字与预估耗时 | `src/core/detector/word-counter.ts` | `tests/core/detector/word-counter.test.ts` | `KB-03` §2, `REQ-002` |
-| 信号采集、注意力四态、诊断与字速 | `src/core/tracker/{signal-collector,attention-machine,diagnostics,wpm-calculator}.ts` | `tests/core/tracker/*.test.ts` | `KB-03` §3-6, `REQ-003` |
-| 页面会话、SPA 轮转与实时快照 | `src/core/tracker/session-controller.ts#SessionController`、`src/messaging/content-handlers.ts#registerContentTracking` | `tests/core/tracker/session-controller.test.ts`、`tests/messaging/content-handlers.test.ts` | `KB-02` §2, `REQ-003` |
+| 信号采集、内部滚动、四态与输入保护 | `src/core/tracker/{signal-collector,attention-machine,diagnostics,wpm-calculator}.ts` | `tests/core/tracker/*.test.ts` | `KB-03` §3-6, `REQ-003`, `REQ-012` |
+| 页面会话、动态增容、延迟唤醒与 SPA | `src/core/tracker/session-controller.ts#SessionController`、`src/messaging/content-handlers.ts#registerContentTracking` | `tests/core/tracker/session-controller.test.ts`、`tests/messaging/content-handlers.test.ts` | `KB-02` §2, `REQ-003`, `REQ-012` |
 | Pacer 渐进配速调度算法 | `src/core/pacer/pacer-engine.ts#buildPacerSchedule`、`PacerProgress` | `tests/core/pacer/pacer-engine.test.ts` | `KB-03` §6.3, `REQ-006` |
 | 看板趋势、耐力与 Pacer 对比 | `src/core/analytics/reading-insights.ts`、`src/storage/repositories/analytics-repo.ts` | `tests/core/analytics/reading-insights.test.ts`、`tests/storage/analytics-repo.test.ts` | `KB-03` §7、`KB-04` §1.6 |
 | Dexie v1 / 会话 / 按日汇总 | `src/storage/db.ts`, `src/storage/repositories/*` | `tests/storage/session-repo.test.ts` | `KB-04`, `REQ-001` |

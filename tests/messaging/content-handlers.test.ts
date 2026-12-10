@@ -213,4 +213,54 @@ describe('content tracking lifecycle', () => {
       pacerTargetWpm: null,
     });
   });
+
+  it('should auto-activate via lazy wake-up when content appears 12 seconds after an initially empty page', async () => {
+    document.body.innerHTML = '<main id="empty-chat"></main>';
+    const getController = registerContentTracking(context());
+    // Pass initial 600ms + 8s fast probe window + extra 3.4s (12s total)
+    await vi.advanceTimersByTimeAsync(12_000);
+    expect(getController()).toBeNull();
+
+    // Insert 500-word article at t=12s
+    document.querySelector('#empty-chat')!.innerHTML =
+      `<article><p>${'文'.repeat(200)}</p><p>${'字'.repeat(150)}</p><p>${'章'.repeat(150)}</p></article>`;
+    await vi.advanceTimersByTimeAsync(1_600);
+    const active = getController();
+    expect(active).not.toBeNull();
+    expect(active?.getSnapshot()).toMatchObject({
+      status: 'ACTIVE',
+      totalWords: 500,
+    });
+  });
+
+  it('should debounce and sync dynamically appended conversation turns during an active session', async () => {
+    document.body.innerHTML = `<main id="chat"><article><p>${'一'.repeat(120)}</p><p>${'二'.repeat(120)}</p><p>${'三'.repeat(120)}</p></article></main>`;
+    const getController = registerContentTracking(context());
+    await vi.advanceTimersByTimeAsync(600);
+    const active = getController();
+    expect(active?.getSnapshot().totalWords).toBe(360);
+
+    // Append a second conversation turn
+    const turn2 = document.createElement('article');
+    turn2.innerHTML = `<p>${'新'.repeat(240)}</p>`;
+    document.querySelector('#chat')!.append(turn2);
+    // Before 1200ms debounce settles, totalWords has not changed yet
+    await vi.advanceTimersByTimeAsync(500);
+    expect(active?.getSnapshot().totalWords).toBe(360);
+
+    await vi.advanceTimersByTimeAsync(800);
+    expect(active?.getSnapshot().totalWords).toBe(600);
+    expect(active?.isDynamicContent).toBe(true);
+
+    // Pausing stops dynamic sync until resumed
+    await chrome.runtime.sendMessage({
+      type: 'MANUAL_TOGGLE_TRACKING',
+      payload: { action: 'PAUSE' },
+    });
+    const turn3 = document.createElement('article');
+    turn3.innerHTML = `<p>${'停'.repeat(200)}</p>`;
+    document.querySelector('#chat')!.append(turn3);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(active?.getSnapshot().totalWords).toBe(600);
+  });
 });
