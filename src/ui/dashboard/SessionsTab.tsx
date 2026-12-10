@@ -1,3 +1,5 @@
+import { SegmentedControl } from '@/ui/primitives/SegmentedControl';
+import { Select } from '@/ui/primitives/Select';
 import { useCallback, useState, type ReactElement } from 'react';
 import { ChevronRight } from 'lucide-react';
 import type { DateRange } from '@/core/analytics/reading-insights';
@@ -17,10 +19,16 @@ import { SessionDetailPanel } from './SessionDetailPanel';
 
 type Filters = Pick<SessionPageQuery, 'domain' | 'completion' | 'pacer'>;
 
-const COMPLETION = { all: '全部', finished: '已读完', unfinished: '未读完' } as const;
-const PACER = { all: '全部', used: '使用过', unused: '未使用' } as const;
-const SELECT =
-  'min-h-10 min-w-0 rounded-md border border-fr-border bg-fr-surface px-3 text-sm text-fr-primary';
+const COMPLETION = [
+  { value: 'all', label: '全部' },
+  { value: 'finished', label: '已读完' },
+  { value: 'unfinished', label: '未读完' },
+] as const;
+const PACER = [
+  { value: 'all', label: '全部' },
+  { value: 'used', label: '使用过' },
+  { value: 'unused', label: '未使用' },
+] as const;
 
 export function SessionsTab({
   range,
@@ -52,54 +60,30 @@ export function SessionsTab({
   return (
     <div className="space-y-4">
       <Card className="flex flex-wrap items-end gap-4 p-5">
-        <label className="grid min-w-0 gap-1.5 text-sm text-fr-secondary">
-          站点
-          <select
-            className={SELECT}
-            value={filters.domain}
-            onChange={(event) => filter({ domain: event.currentTarget.value })}
-          >
-            <option value="">全部站点</option>
-            {filters.domain && !domains.includes(filters.domain) && (
-              <option value={filters.domain}>{filters.domain}</option>
-            )}
-            {domains.map((domain) => (
-              <option key={domain} value={domain}>
-                {domain}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="grid gap-1.5 text-sm text-fr-secondary">
-          阅读完成度
-          <select
-            className={SELECT}
-            value={filters.completion}
-            onChange={(event) =>
-              filter({ completion: event.currentTarget.value as Filters['completion'] })
-            }
-          >
-            {Object.entries(COMPLETION).map(([value, text]) => (
-              <option key={value} value={value}>
-                {text}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="grid gap-1.5 text-sm text-fr-secondary">
-          Pacer 训练
-          <select
-            className={SELECT}
-            value={filters.pacer}
-            onChange={(event) => filter({ pacer: event.currentTarget.value as Filters['pacer'] })}
-          >
-            {Object.entries(PACER).map(([value, text]) => (
-              <option key={value} value={value}>
-                {text}
-              </option>
-            ))}
-          </select>
-        </label>
+        <Select
+          label="站点"
+          className="w-56"
+          value={filters.domain}
+          options={[
+            { value: '', label: '全部站点' },
+            ...Array.from(new Set([...domains, filters.domain]))
+              .filter(Boolean)
+              .map((domain) => ({ value: domain, label: domain })),
+          ]}
+          onChange={(domain) => filter({ domain })}
+        />
+        <SegmentedControl
+          label="阅读完成度"
+          value={filters.completion}
+          options={COMPLETION}
+          onChange={(completion) => filter({ completion })}
+        />
+        <SegmentedControl
+          label="Pacer 训练"
+          value={filters.pacer}
+          options={PACER}
+          onChange={(pacer) => filter({ pacer })}
+        />
       </Card>
       {page.status === 'ready' ? (
         <Card className="space-y-4 p-5">

@@ -16,6 +16,14 @@ import { ATTENTION_COLORS, ATTENTION_LABELS, shortDate } from './format-dashboar
 
 const DAY_LENGTHS = ['focusedMs', 'skimmingMs', 'stalledMs', 'distractedMs'] as const;
 
+// 日历按周纵向排列：上下移动一天，左右移动一周。
+const CALENDAR_KEYS: Record<string, number | undefined> = {
+  ArrowUp: -1,
+  ArrowDown: 1,
+  ArrowLeft: -7,
+  ArrowRight: 7,
+};
+
 function totalAttention(day: DailyAttention): number {
   return day.focusedMs + day.skimmingMs + day.stalledMs + day.distractedMs;
 }
@@ -48,7 +56,9 @@ export function DailyFocusChart({ range }: { range: DateRange }): ReactElement {
   const maxFocused = result.data.reduce((max, day) => Math.max(max, day.focusedMs), 1);
   const maxTotal = result.data.reduce((max, day) => Math.max(max, totalAttention(day)), 1);
   const leadingDays = (((calendarDay(start) + 3) % 7) + 7) % 7;
-  const active = (selectedDay ? byDay.get(selectedDay) : undefined) ?? result.data.at(-1);
+  const active =
+    (selectedDay ? days.find((day) => day.dateKey === selectedDay) : undefined) ??
+    result.data.at(-1);
 
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
@@ -71,20 +81,41 @@ export function DailyFocusChart({ range }: { range: DateRange }): ReactElement {
             {Array.from({ length: leadingDays }, (_, index) => (
               <span key={index} aria-hidden="true" />
             ))}
-            {days.map(({ dateKey, focusedMs }) => {
+            {days.map(({ dateKey, focusedMs }, index) => {
               const text = `${dateKey} · 专注 ${formatDuration(focusedMs)}`;
+              const selected = active?.dateKey === dateKey;
+              const level = Math.ceil((4 * focusedMs) / maxFocused) / 4;
               return (
-                <span
+                <button
                   key={dateKey}
-                  role="img"
+                  type="button"
+                  data-calendar-day={dateKey}
+                  aria-pressed={selected}
                   aria-label={text}
                   title={text}
+                  tabIndex={selected || (!active && index === days.length - 1) ? 0 : -1}
+                  onClick={() => setSelectedDay(dateKey)}
+                  onFocus={() => setSelectedDay(dateKey)}
+                  onKeyDown={(event) => {
+                    const offset = CALENDAR_KEYS[event.key];
+                    if (offset === undefined) return;
+                    event.preventDefault();
+                    const target = days[Math.max(0, Math.min(days.length - 1, index + offset))];
+                    if (!target) return;
+                    setSelectedDay(target.dateKey);
+                    event.currentTarget.parentElement
+                      ?.querySelector<HTMLButtonElement>(`[data-calendar-day="${target.dateKey}"]`)
+                      ?.focus();
+                  }}
                   className={cn(
-                    'size-3 rounded-[3px]',
-                    focusedMs ? 'bg-fr-focused' : 'bg-fr-subtle',
+                    'size-3 rounded-[3px] bg-fr-subtle aria-pressed:outline aria-pressed:outline-[1.5px] aria-pressed:outline-offset-1 aria-pressed:outline-fr-accent',
                   )}
                   style={
-                    focusedMs ? { opacity: Math.ceil((4 * focusedMs) / maxFocused) / 4 } : undefined
+                    focusedMs
+                      ? {
+                          backgroundColor: `color-mix(in srgb, var(--fr-state-focused) ${level * 100}%, var(--fr-bg-subtle))`,
+                        }
+                      : undefined
                   }
                 />
               );
@@ -129,7 +160,8 @@ export function DailyFocusChart({ range }: { range: DateRange }): ReactElement {
                 <button
                   key={day.dateKey}
                   type="button"
-                  className="flex flex-col-reverse overflow-hidden rounded-t-[3px] hover:opacity-75"
+                  aria-pressed={active?.dateKey === day.dateKey}
+                  className="flex flex-col-reverse overflow-hidden rounded-t-[3px] hover:opacity-75 aria-pressed:ring-1 aria-pressed:ring-inset aria-pressed:ring-fr-accent"
                   style={{ height: `${(100 * ms) / maxTotal}%` }}
                   aria-label={`${day.dateKey} · ${describeDay(day)}`}
                   title={`${day.dateKey} · ${describeDay(day)}`}

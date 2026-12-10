@@ -1,17 +1,13 @@
+import { ThemeControl } from '../ThemeControl';
+import { SegmentedControl } from '@/ui/primitives/SegmentedControl';
+import { AlertBanner } from '@/ui/primitives/AlertBanner';
 import { useState, type ReactElement } from 'react';
 import { PREFERENCE_LIMITS, updateSettings } from '@/storage/settings-store';
 import type { UserSettings } from '@/types/storage';
 import { Card } from '@/ui/primitives/Card';
 import { Switch } from '@/ui/primitives/Switch';
 import { AssistPreferences } from './AssistPreferences';
-import { NumberPreference, SelectPreference } from './PreferenceFields';
-
-const THEME_OPTIONS = [
-  { value: 'light', label: '清爽浅色' },
-  { value: 'warm-paper', label: '护眼暖纸' },
-  { value: 'dark', label: '静谧深色' },
-  { value: 'system', label: '跟随系统' },
-] as const;
+import { NumberPreference, RangePreference } from './PreferenceFields';
 
 const TRIGGER_OPTIONS = [
   { value: 'AUTO', label: '智能自动识别文章' },
@@ -48,24 +44,15 @@ export function PreferencesSection({
         <legend id="settings-preferences" className="mb-3 text-lg font-semibold">
           阅读偏好
         </legend>
-        {error && (
-          <p role="alert" className="text-sm text-fr-secondary">
-            {error}
-          </p>
-        )}
+        {error && <AlertBanner tone="warning">{error}</AlertBanner>}
         <div className="grid gap-4 lg:grid-cols-2">
           <Card aria-labelledby="appearance-preferences" className="space-y-4 p-5 sm:p-6">
             <h3 id="appearance-preferences" className="font-semibold">
               外观与页面浮条
             </h3>
             <div className="grid gap-4 sm:grid-cols-2">
-              <SelectPreference
-                label="外观主题"
-                value={settings.theme}
-                options={THEME_OPTIONS}
-                onChange={(theme) => void save({ theme })}
-              />
-              <SelectPreference
+              <ThemeControl value={settings.theme} onChange={(theme) => void save({ theme })} />
+              <SegmentedControl
                 label="默认触发方式"
                 value={settings.defaultTriggerMode}
                 options={TRIGGER_OPTIONS}
@@ -79,7 +66,7 @@ export function PreferencesSection({
                 unit="字"
                 onSave={(minArticleWords) => save({ minArticleWords })}
               />
-              <SelectPreference
+              <SegmentedControl
                 label="浮条默认停靠位置"
                 value={settings.hudDefaultPosition}
                 options={POSITION_OPTIONS}
@@ -121,7 +108,7 @@ export function PreferencesSection({
                 unit="分钟"
                 onSave={(dailyFocusGoalMinutes) => save({ dailyFocusGoalMinutes })}
               />
-              <NumberPreference
+              <RangePreference
                 label="Pacer 默认提速幅度"
                 value={Math.round(settings.pacerStepIncrementRatio * 100)}
                 minimum={PREFERENCE_LIMITS.pacerStepIncrementRatio[0] * 100}

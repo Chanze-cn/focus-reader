@@ -1,3 +1,5 @@
+import { AlertBanner } from '@/ui/primitives/AlertBanner';
+import { ConfirmDialog } from '@/ui/primitives/ConfirmDialog';
 import { useState, type ReactElement } from 'react';
 import { ArrowUpRight, Star } from 'lucide-react';
 import { buildSessionTimeline } from '@/core/analytics/session-timeline';
@@ -187,34 +189,31 @@ export function SessionReview({
           </span>
         </div>
         {feedback && (
-          <p className="text-sm text-fr-secondary" role={feedback.error ? 'alert' : 'status'}>
-            {feedback.text}
-          </p>
+          <AlertBanner tone={feedback.error ? 'warning' : 'success'}>{feedback.text}</AlertBanner>
         )}
       </Card>
       <div className="flex flex-wrap items-center gap-3">
-        {confirmDelete ? (
-          <>
-            <span className="text-sm text-fr-secondary">确定删除这条阅读记录和时间轴？</span>
-            <Button variant="secondary" disabled={busy} onClick={() => void remove()}>
-              确认删除
-            </Button>
-            <Button variant="secondary" disabled={busy} onClick={() => setConfirmDelete(false)}>
-              取消
-            </Button>
-          </>
-        ) : (
-          <>
-            <Button
-              variant="secondary"
-              disabled={busy || !canDelete}
-              onClick={() => setConfirmDelete(true)}
-            >
-              删除记录
-            </Button>
-            {!canDelete && <span className="text-sm text-fr-secondary">会话结束后可删除。</span>}
-          </>
-        )}
+        <ConfirmDialog
+          open={confirmDelete}
+          title="删除阅读记录"
+          description="确定删除这条阅读记录和时间轴？"
+          confirmLabel="确认删除"
+          tone="warning"
+          busy={busy}
+          onConfirm={() => {
+            setConfirmDelete(false);
+            void remove();
+          }}
+          onCancel={() => setConfirmDelete(false)}
+        />
+        <Button
+          variant="secondary"
+          disabled={busy || !canDelete}
+          onClick={() => setConfirmDelete(true)}
+        >
+          删除记录
+        </Button>
+        {!canDelete && <span className="text-sm text-fr-secondary">会话结束后可删除。</span>}
       </div>
     </>
   );
