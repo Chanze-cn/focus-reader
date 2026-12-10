@@ -9,6 +9,7 @@ import type {
 } from '@/types/domain';
 import type {
   BgResponse,
+  DynamicArticleMeta,
   MessageResult,
   SessionEndPayload,
   SessionHeartbeatPayload,
@@ -97,6 +98,9 @@ export class SessionController {
   private currentArticle: ArticleDetectionResult;
   private readonly initialTotalWords: number;
   private dynamicContent = false;
+  private metaVersion = 0;
+  private confirmedMetaVersion = 0;
+  private readonly inFlightMetaVersions = new WeakMap<SessionHeartbeatPayload, number>();
 
   constructor(private readonly options: SessionControllerOptions) {
     const { document, article, sessionId, url, triggerMode, baselineWpm, transport } = options;
@@ -182,6 +186,8 @@ export class SessionController {
       latinWordCount: nextLatin,
       estimatedDurationMs: estimateReadingDurationMs(nextTotalWords, this.options.baselineWpm),
     };
+    this.syncStartPayloadMeta();
+    this.metaVersion += 1;
     this.progress.syncParagraphs(this.currentArticle.paragraphs);
     this.collector?.updateParagraphs(
       this.currentArticle.paragraphs,
@@ -244,6 +250,8 @@ export class SessionController {
       regressionCount: counters.regressionCount,
       stallCount: counters.stallCount,
       comprehensionScore: this.comprehensionScore,
+      contentMode: this.dynamicContent ? 'DYNAMIC' : 'STATIC',
+      dynamicWordDelta: Math.max(0, article.totalWords - this.initialTotalWords),
     };
   }
 
@@ -407,6 +415,12 @@ export class SessionController {
     if (!this.collector || duration <= 0) return;
     this.lastTickAt = at;
     const offset = at - this.startedAt;
+    const documentTitle = this.options.document.title.trim();
+    if (documentTitle && documentTitle !== this.currentArticle.title) {
+      this.currentArticle = { ...this.currentArticle, title: documentTitle };
+      this.syncStartPayloadMeta();
+      this.metaVersion += 1;
+    }
     const sample = this.collector.sample(at);
     const anchor = this.visible ? sample.anchor : null;
     this.anchorDwellMs =
@@ -481,19 +495,42 @@ export class SessionController {
     this.draftSlice = null;
   }
 
+  private syncStartPayloadMeta(): void {
+    this.startPayload.title = this.currentArticle.title;
+    this.startPayload.totalWords = this.currentArticle.totalWords;
+    this.startPayload.cjkCharCount = this.currentArticle.cjkCharCount;
+    this.startPayload.latinWordCount = this.currentArticle.latinWordCount;
+    this.startPayload.estimatedDurationMs = this.currentArticle.estimatedDurationMs;
+    if (this.dynamicContent) this.startPayload.contentMode = 'DYNAMIC';
+  }
+
   private captureHeartbeat(): SessionHeartbeatPayload {
     this.sealSlice();
     const runningMs = this.pacerRunningSince === null ? 0 : this.now() - this.pacerRunningSince;
     const trained = this.pacerRunningMs + runningMs > PACER_TRAINING_THRESHOLD_MS;
-    return {
+    const articleMeta: DynamicArticleMeta | undefined =
+      this.metaVersion > this.confirmedMetaVersion
+        ? {
+            title: this.currentArticle.title,
+            totalWords: this.currentArticle.totalWords,
+            cjkCharCount: this.currentArticle.cjkCharCount,
+            latinWordCount: this.currentArticle.latinWordCount,
+            estimatedDurationMs: this.currentArticle.estimatedDurationMs,
+            contentMode: this.dynamicContent ? 'DYNAMIC' : 'STATIC',
+          }
+        : undefined;
+    const payload: SessionHeartbeatPayload = {
       sessionId: this.options.sessionId,
       ...(trained && this.pacerTargetWpm !== null && { pacerTargetWpm: this.pacerTargetWpm }),
-      sessionStart: this.startPayload,
+      ...(articleMeta && { articleMeta }),
+      sessionStart: { ...this.startPayload },
       status: this.status === 'PAUSED' ? 'PAUSED' : 'ACTIVE',
       counters: { ...this.counters },
       newSlices: [...this.pendingSlices],
       newDiagnostics: [...this.pendingDiagnostics.values()],
     };
+    if (articleMeta) this.inFlightMetaVersions.set(payload, this.metaVersion);
+    return payload;
   }
 
   private sendHeartbeat(at: number): void {
@@ -508,6 +545,10 @@ export class SessionController {
   }
 
   private confirmHeartbeat(payload: SessionHeartbeatPayload): void {
+    const confirmedMeta = this.inFlightMetaVersions.get(payload);
+    if (confirmedMeta !== undefined) {
+      this.confirmedMetaVersion = Math.max(this.confirmedMetaVersion, confirmedMeta);
+    }
     const through = payload.newSlices.at(-1)?.endOffsetMs ?? 0;
     this.pendingSlices = this.pendingSlices.filter((slice) => slice.endOffsetMs > through);
     for (const event of payload.newDiagnostics) {

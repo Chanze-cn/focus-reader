@@ -65,7 +65,7 @@ max_lines_budget: 200
 
 ## 4. 本地存储 Schema 速查 `<!-- @ai-card: storage -->`
 - **IndexedDB (`FocusReaderDB` v1 via Dexie — `src/storage/db.ts`)**：
-  - `sessions`: `'id, url, domain, status, startedAt, dateKey, isPacerUsed'`（按 Pacer 筛选时过滤布尔字段）
+  - `sessions`: `'id, url, domain, status, startedAt, dateKey, isPacerUsed'`（按 Pacer 筛选时过滤布尔字段；可选 `contentMode?: 'STATIC' | 'DYNAMIC'`，旧记录缺省按 `'STATIC'`）
   - `attentionSlices`: `'++id, sessionId, [sessionId+startOffsetMs], state'` *(必须做连续同状态 RLE 游程合并！)*
   - `diagnosticEvents`: `'++id, sessionId, type, [sessionId+type]'` *(`type`: `'REGRESSION' | 'STALL' | 'TAB_SWITCH'`)*
   - `dailyStats`: `'dateKey'` *(主键 `'YYYY-MM-DD'`，含每千字回读次数 `regressionsPer1kWords` 与今日简报使用的 `avgEffectiveWpm`)*
@@ -81,7 +81,7 @@ max_lines_budget: 200
 
 ## 5. 跨端消息总线速查 `<!-- @ai-card: messaging -->`
 - **通用 Background 路由**。`PING` 校验连接，`OPEN_DASHBOARD` 复用看板标签，`GET_TODAY_SUMMARY` 汇总当日指标。
-- **CS -> Background**。`SESSION_START` 确定基线，`SESSION_HEARTBEAT` 每 5 秒或状态变化时保存累计计数及未确认增量，`SESSION_SUBMIT_RATING` 可合并心跳并返回当次有效 WPM，`SESSION_END` 含最终增量并丢弃 `<5s && <20字` 的会话。`UPDATE_HUD_SETTINGS` 合并站点停靠位置、全局进度条开关和全局 `rulerHeightPx`（24–96，校验后取整）。HUD 滑块实时预览，防抖 300ms 后保存。
+- **CS -> Background**。`SESSION_START` 确定基线，`SESSION_HEARTBEAT` 每 5 秒或状态变化时保存累计计数及未确认增量（正文增容或标题变化时附带 `articleMeta`，后台单调合并总字数且 `contentMode` 只升不降），`SESSION_SUBMIT_RATING` 可合并心跳并返回当次有效 WPM，`SESSION_END` 含最终增量并丢弃 `<5s && <20字` 的会话。`UPDATE_HUD_SETTINGS` 合并站点停靠位置、全局进度条开关和全局 `rulerHeightPx`（24–96，校验后取整）。HUD 滑块实时预览，防抖 300ms 后保存。
 - **Dashboard -> Background**。`RECONCILE_STALE_SESSIONS` 在首次渲染前触发会话收口。确认删除开放的超期记录前再结算，关联已打开标签页的会话保留。
 - **Popup -> CS / Background**。Popup 每 1 秒查询 `GET_ACTIVE_TAB_STATUS` 和 `GET_TODAY_SUMMARY`。内容端每次状态查询刷新 3 秒窗口失焦豁免。`MANUAL_TOGGLE_TRACKING` 直接控制页面会话，`UPDATE_INPAGE_ASSIST` 更新内容端共享开关与折叠状态。`SITE_RULE_UPDATED` 使当前页重读已保存规则。有效策略为 `BLOCK` 时结束会话并隐藏 HUD。
 
@@ -101,7 +101,7 @@ max_lines_budget: 200
 
 | 业务概念 / 改动目标 | 唯一源码归属路径 | 对应测试路径 | 必读详版文档 |
 | :--- | :--- | :--- | :--- |
-| 全局类型契约（冻结共享区） | `src/types/{domain,storage,messaging}.ts` | `pnpm typecheck` | `KB-01`, `KB-02`, `KB-04` |
+| 全局类型契约（冻结共享区） | `src/types/{domain,storage,messaging}.ts` | `pnpm typecheck` | `KB-01`, `KB-02`, `KB-04`, `REQ-013` |
 | 站点黑白名单匹配 | `src/core/site-rules/rule-matcher.ts#resolveTriggerPolicy` | `tests/core/site-rules/rule-matcher.test.ts` | `KB-04` §2.2, `REQ-002` |
 | 文章检测与正文 DOM 映射（含多轮聚合） | `src/core/detector/article-detector.ts#detectAndExtractArticle`、`src/core/detector/content-extractor.ts#extractArticleContent` | `tests/core/detector/article-detector.test.ts` | `KB-03` §1, `REQ-002`, `REQ-012` |
 | 中英混合计字与预估耗时 | `src/core/detector/word-counter.ts` | `tests/core/detector/word-counter.test.ts` | `KB-03` §2, `REQ-002` |
@@ -113,7 +113,7 @@ max_lines_budget: 200
 | 配置与站点规则 | `src/storage/settings-store.ts` | `tests/storage/settings-store.test.ts`、`tests/ui/dashboard/App.test.tsx` | `KB-04` §2、`REQ-008` |
 | 本地 JSON 还原与 CSV 导出 | `src/storage/{backup-service,backup-schema}.ts`、`src/storage/repositories/stats-repo.ts#rebuildAllDailyStats` | `tests/storage/backup-service.test.ts`、`tests/storage/tracking.test.ts` | `KB-04` §3、`REQ-008` |
 | 跨端通信总线与 BG 路由 | `src/messaging/{bus,handlers}.ts`, `entrypoints/background.ts` | `tests/storage/messaging.test.ts` | `KB-02` §3 |
-| 心跳恢复、诊断更新与原子落库 | `src/messaging/tracking-handlers.ts`、`src/storage/repositories/session-repo.ts#withSessionWrite` | `tests/storage/tracking.test.ts`、`tests/core/tracker/session-controller.test.ts` | `KB-02` §3、`KB-04` §1 |
+| 心跳恢复、动态元数据合并与原子落库 | `src/messaging/tracking-handlers.ts`、`src/storage/repositories/session-repo.ts#withSessionWrite` | `tests/storage/tracking.test.ts`、`tests/core/tracker/session-controller.test.ts` | `KB-02` §3、`KB-04` §1、`REQ-013` |
 | 关页与僵尸会话收口 | `src/messaging/tracking-lifecycle.ts`、`src/storage/repositories/session-repo.ts#reconcileStaleActiveSessions` | `tests/storage/tracking.test.ts` | `KB-02` §3、`KB-04` §1.7 |
 | 基础组件 / 三套主题 | `src/ui/primitives/*`, `src/ui/dashboard/ThemeControl.tsx`, `src/ui/styles/*`, `src/hooks/use-dashboard-theme.ts` | `tests/ui/primitives/primitives.test.tsx`、`pnpm build` | `STD-04`, `REQ-001`, `REQ-011` |
 | 页面 Shadow HUD & 理解度自评 | `src/ui/hud/ReadingHudRoot.tsx`, `entrypoints/content.tsx`, `src/ui/styles/shadow-ui.css` | `tests/ui/hud/ReadingHudRoot.test.tsx`、`tests/core/tracker/session-controller.test.ts` | `STD-04` §5.1, `KB-03` §6.4, `REQ-004` |

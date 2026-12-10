@@ -3,7 +3,7 @@ req_id: REQ-013
 title: "实现动态内容元数据心跳同步、持久化更新与内容模式标识"
 milestone: M7
 priority: P0
-status: READY
+status: DONE
 zone: ZONE-CONTRACT + ZONE-STORAGE-BUS
 depends_on: [REQ-012]
 context_docs:
@@ -125,16 +125,16 @@ export interface SessionHeartbeatPayload {
 
 ## 7. 验收标准清单（Acceptance Criteria）
 
-- [ ] **AC-1（动态心跳落库）**：会话初始 `totalWords = 500`，后续心跳携带 `articleMeta`（`totalWords = 1800`、`contentMode = 'DYNAMIC'`、新标题）后，IndexedDB 中该会话记录同步更新为 `1800`、`DYNAMIC` 与新标题。
-- [ ] **AC-2（乱序保护）**：先收到 `1800` 再收到 `900` 的乱序心跳，库内 `totalWords` 仍保持 `1800`，`contentMode` 保持 `'DYNAMIC'`。
-- [ ] **AC-3（备份兼容）**：导入不含 `contentMode` 的旧版 V1 JSON 备份成功；导出含 `contentMode: 'DYNAMIC'` 的会话再导入后字段完整保留。
-- [ ] **AC-4（工程门禁）**：`pnpm version:check && pnpm typecheck && pnpm lint && pnpm test && pnpm build` 全部 0 错误通过。
+- [x] **AC-1（动态心跳落库）**：会话初始 `totalWords = 500`，后续心跳携带 `articleMeta`（`totalWords = 1800`、`contentMode = 'DYNAMIC'`、新标题）后，IndexedDB 中该会话记录同步更新为 `1800`、`DYNAMIC` 与新标题。
+- [x] **AC-2（乱序保护）**：先收到 `1800` 再收到 `900` 的乱序心跳，库内 `totalWords` 仍保持 `1800`，`contentMode` 保持 `'DYNAMIC'`。
+- [x] **AC-3（备份兼容）**：导入不含 `contentMode` 的旧版 V1 JSON 备份成功；导出含 `contentMode: 'DYNAMIC'` 的会话再导入后字段完整保留。
+- [x] **AC-4（工程门禁）**：`pnpm version:check && pnpm typecheck && pnpm lint && pnpm test && pnpm build` 全部 0 错误通过。
 
 ---
 
 ## 8. Agent 交付收口检查单（Delivery & Writeback Checklist）
 
-- [ ] 已同步更新 `docs/knowledge/02-system-architecture.md`、`docs/knowledge/04-data-model-and-storage.md` 与 `docs/knowledge/00-AI-CHEATSHEET.md`。
-- [ ] 已在 `docs/knowledge/dev-logs/REQ-013-dev-log.md` 写入带标准 YAML `exported_entrypoints` 头部的交接日志。
-- [ ] 已将本文档顶部 `status` 及 `docs/requirements/REQ-INDEX.md` 状态更新为 `DONE`。
+- [x] 已同步更新 `docs/knowledge/02-system-architecture.md`、`docs/knowledge/04-data-model-and-storage.md` 与 `docs/knowledge/00-AI-CHEATSHEET.md`。
+- [x] 已在 `docs/knowledge/dev-logs/REQ-013-dev-log.md` 写入带标准 YAML `exported_entrypoints` 头部的交接日志。
+- [x] 已将本文档顶部 `status` 及 `docs/requirements/REQ-INDEX.md` 状态更新为 `DONE`。
 - [ ] 已按 `docs/standards/07-versioning-and-release.md` 在隔离 Worktree 内提交并运行 `pnpm version:suggest`，向用户呈报「合入 `main` 与版本号确认单」，仅在获批后合入 `main` 并清理 Worktree。

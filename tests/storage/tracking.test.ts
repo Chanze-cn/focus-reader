@@ -385,6 +385,39 @@ describe('background reading sessions', () => {
       { ...heartbeat, newSlices: [{ ...heartbeat.newSlices[0], state: 'UNKNOWN' }] },
       {
         ...heartbeat,
+        articleMeta: {
+          title: 'Bad',
+          totalWords: -10,
+          cjkCharCount: 0,
+          latinWordCount: 0,
+          estimatedDurationMs: 0,
+          contentMode: 'DYNAMIC',
+        },
+      },
+      {
+        ...heartbeat,
+        articleMeta: {
+          title: 'Bad',
+          totalWords: Number.NaN,
+          cjkCharCount: 0,
+          latinWordCount: 0,
+          estimatedDurationMs: 0,
+          contentMode: 'DYNAMIC',
+        },
+      },
+      {
+        ...heartbeat,
+        articleMeta: {
+          title: 'Bad',
+          totalWords: 100,
+          cjkCharCount: 0,
+          latinWordCount: 100,
+          estimatedDurationMs: 10_000,
+          contentMode: 'STREAMING',
+        },
+      },
+      {
+        ...heartbeat,
         newDiagnostics: [
           {
             type: 'STALL',
@@ -407,5 +440,99 @@ describe('background reading sessions', () => {
       }),
     ).toMatchObject({ ok: false });
     expect(await getSession(start.sessionId)).toBeUndefined();
+  });
+
+  it('should persist dynamic article metadata monotonically and never downgrade contentMode or blank title', async () => {
+    const dynamicStart: SessionStartPayload = {
+      ...start,
+      sessionId: 'dynamic-chat',
+      title: 'Google Gemini',
+      totalWords: 500,
+      cjkCharCount: 500,
+      latinWordCount: 0,
+      estimatedDurationMs: 136_364,
+    };
+    expect((await sendToBackground({ type: 'SESSION_START', payload: dynamicStart })).ok).toBe(true);
+
+    // Heartbeat 1: dynamic growth to 1800 words + updated title + DYNAMIC mode
+    expect(
+      (
+        await pulse({
+          ...heartbeat,
+          sessionId: dynamicStart.sessionId,
+          sessionStart: dynamicStart,
+          articleMeta: {
+            title: '深入理解 Transformer',
+            totalWords: 1_800,
+            cjkCharCount: 1_600,
+            latinWordCount: 200,
+            estimatedDurationMs: 490_909,
+            contentMode: 'DYNAMIC',
+          },
+          counters: {
+            ...heartbeat.counters,
+            elapsedMs: 30_000,
+            tabVisibleMs: 30_000,
+            focusedMs: 30_000,
+            readWords: 900,
+            focusedReadWords: 900,
+            progressRatio: 0.5,
+          },
+          newSlices: [
+            { startOffsetMs: 0, endOffsetMs: 30_000, state: 'FOCUSED', wordsReadDelta: 900 },
+          ],
+        })
+      ).ok,
+    ).toBe(true);
+
+    expect(await getSession(dynamicStart.sessionId)).toMatchObject({
+      title: '深入理解 Transformer',
+      totalWords: 1_800,
+      cjkCharCount: 1_600,
+      latinWordCount: 200,
+      readWords: 900,
+      progressRatio: 0.5,
+      contentMode: 'DYNAMIC',
+    });
+
+    // Heartbeat 2: out-of-order smaller word count, STATIC mode, blank title -> must NOT regress
+    expect(
+      (
+        await pulse({
+          ...heartbeat,
+          sessionId: dynamicStart.sessionId,
+          sessionStart: dynamicStart,
+          articleMeta: {
+            title: '   ',
+            totalWords: 900,
+            cjkCharCount: 900,
+            latinWordCount: 0,
+            estimatedDurationMs: 245_455,
+            contentMode: 'STATIC',
+          },
+          counters: {
+            ...heartbeat.counters,
+            elapsedMs: 35_000,
+            tabVisibleMs: 35_000,
+            focusedMs: 35_000,
+            readWords: 900,
+            focusedReadWords: 900,
+            progressRatio: 0.5,
+          },
+          newSlices: [
+            { startOffsetMs: 30_000, endOffsetMs: 35_000, state: 'FOCUSED', wordsReadDelta: 0 },
+          ],
+        })
+      ).ok,
+    ).toBe(true);
+
+    expect(await getSession(dynamicStart.sessionId)).toMatchObject({
+      title: '深入理解 Transformer',
+      totalWords: 1_800,
+      cjkCharCount: 1_600,
+      latinWordCount: 200,
+      contentMode: 'DYNAMIC',
+      progressRatio: 0.5,
+    });
   });
 });
