@@ -2,9 +2,9 @@
 doc_id: KB-05
 title: 面向 AI 与多 Agent 协同的知识检索、模块写锁与并行编排规范
 status: ACTIVE
-last_updated: 2026-12-09
+last_updated: 2026-12-10
 ai_consumption_tier: L1-ORCHESTRATION
-related_reqs: [REQ-001, REQ-002, REQ-003, REQ-004, REQ-005, REQ-006, REQ-007, REQ-008, REQ-009, REQ-010, REQ-011]
+related_reqs: [REQ-001, REQ-002, REQ-003, REQ-004, REQ-005, REQ-006, REQ-007, REQ-008, REQ-009, REQ-010, REQ-011, REQ-012, REQ-013, REQ-014]
 ---
 
 # 05. 面向 AI 与多 Agent 协同的编排规范（AI-Native & Multi-Agent Topology）
@@ -77,7 +77,10 @@ flowchart TD
     W4C --> W5
     W5 --> W6A["Wave 6-A (引擎与生命周期加固)\nREQ-009 [ZONE-DETECTOR + ZONE-TRACKER + ZONE-STORAGE-BUS]"]
     W6A --> W6B["Wave 6-B (全端交互行为与口径精修)\nREQ-010 [ZONE-UI-INPAGE + ZONE-UI-POPUP + ZONE-UI-DASHBOARD]"]
-    W6B --> W6C["Wave 6-C (全端 UI 组件清爽升级与 v1.0.0 收口)\nREQ-011 [ZONE-CONTRACT + ZONE-UI-INPAGE + ZONE-UI-DASHBOARD]"]
+    W6B --> W6C["Wave 6-C (全端 UI 组件清爽升级与收口)\nREQ-011 [ZONE-CONTRACT + ZONE-UI-INPAGE + ZONE-UI-DASHBOARD]"]
+    W6C --> W7A["Wave 7-A (动态增容/AI对话引擎与内部滚动)\nREQ-012 [ZONE-DETECTOR + ZONE-TRACKER]"]
+    W7A --> W7B["Wave 7-B (动态元数据心跳同步与持久化)\nREQ-013 [ZONE-CONTRACT + ZONE-STORAGE-BUS]"]
+    W7B --> W7C["Wave 7-C (动态对话页 HUD/Pacer/Popup/看板适配)\nREQ-014 [ZONE-UI-INPAGE + ZONE-UI-POPUP + ZONE-UI-DASHBOARD]"]
 ```
 
 - **两种并行开发模式的 Worktree 物理隔离操作准则**：
