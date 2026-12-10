@@ -53,19 +53,25 @@ last_updated: 2026-12-09
      pnpm install --frozen-lockfile --prefer-offline
      ```
 
-3. **铁律三：并行安全合流、清理 Worktree 与推送 GitHub（Rebase -> Merge -> Cleanup -> Push）**
-   - 在你的隔离 Worktree 内完成全部代码开发、四道门禁验证（`pnpm typecheck && pnpm lint && pnpm test && pnpm build`）与知识库回写后，按以下顺序安全收口（防止并行期间其他 Agent 已更新 `main` 引发冲突）：
+3. **铁律三：人工确认制合流、版本号确认、清理 Worktree 与推送 GitHub（Suggest -> Confirm -> Rebase -> Merge -> Push -> Cleanup）**
+   - 在你的隔离 Worktree 内完成全部代码开发、全套门禁验证（`pnpm version:check && pnpm typecheck && pnpm lint && pnpm test && pnpm build`）与知识库回写后，**严禁未经用户确认直接合入 `main` 或推送远端**！必须按以下两段式执行：
      ```bash
-     # Step 1. 在当前隔离 Worktree 内提交全部变更
+     # Step 1. 在当前隔离 Worktree 内提交全部变更，并运行版本号建议脚本
      git add .
      git commit -m "feat(<scope>): <subject> [REQ-xxx]"
+     pnpm version:suggest
+     # -> 向用户呈报改动摘要、门禁结果与版本号建议（详见 STD-07），等待用户明确确认！
 
-     # Step 2. 在当前隔离 Worktree 内变基追平最新 main（若并行期间其他任务刚合入 main，在此处隔离消解 REQ-INDEX.md 等相邻行并快速复验，绝不把冲突带入主目录！）
+     # Step 2. 仅在收到用户明确确认后，执行版本号更新（若变更）并变基追平最新 main
+     pnpm version:bump <confirmed-version>    # 如用户确认保持原版本则跳过
+     git add package.json CHANGELOG.md
+     git commit -m "chore(release): bump version to v<confirmed-version>"
      git rebase main
-     pnpm typecheck && pnpm test
+     pnpm version:check && pnpm typecheck && pnpm test
 
      # Step 3. 向主仓库根目录 <MAIN_REPO> 的 main 执行 --no-ff 合并并推送至 GitHub
      git -C "<MAIN_REPO>" merge --no-ff feat/REQ-xxx-<short-slug> -m "merge(main): integrate feat/REQ-xxx-<short-slug> [REQ-xxx]"
+     # 如用户确认打 Tag：git -C "<MAIN_REPO>" tag -a v<confirmed-version> -m "Release v<confirmed-version>"
      git -C "<MAIN_REPO>" push origin main
 
      # Step 4. 释放并清理临时 Worktree 与已合并分支
@@ -168,10 +174,8 @@ Refs: REQ-003
 
 ## 4. 语义化版本规范（Semantic Versioning）
 
-项目版本号严格遵循 `MAJOR.MINOR.PATCH`（SemVer 2.0.0），并与 `package.json` 及 WXT `manifest` 版本保持一致：
+项目版本号严格遵循 `MAJOR.MINOR.PATCH`（SemVer 2.0.0）并满足 Chromium MV3 扩展版本约束，**完整细则以 [`docs/standards/07-versioning-and-release.md`](./07-versioning-and-release.md)（`STD-07`）为单一事实源**：
 
-- **`0.1.0`**：M1 + M2 MVP 核心闭环完成（文章识别 + 注意力追踪 + 页面进度条 HUD + 基础 Popup）。
-- **`0.2.0`**：M3 阅读辅助与配速训练上线（Reading Ruler + 排版净化 + Pacer 配速器）。
-- **`0.3.0`**：M4 全屏分析看板与阅读问题诊断报告上线。
-- **`1.0.0`**：M5 全量功能稳定、导入导出完备、经过真实日常阅读验证的正式版。
-- 发布里程碑版本时使用附注标签：`git tag -a v0.1.0 -m "Release v0.1.0: MVP Attention Tracking & HUD"`。
+- **当前未正式上线阶段（`0.x.y`）**：起始基线版本为 **`0.0.1`**，任何时候均不自动升级到 `1.0.0`，须经用户明确确认后方可执行 `pnpm version:bump <version>`。
+- **配套工具**：`pnpm version:check`（校验合法性）、`pnpm version:suggest`（基于提交记录给出版本号建议）、`pnpm version:bump <ver>`（更新 `package.json` 与 `CHANGELOG.md`）。
+- **发版标签**：用户确认发版后使用附注标签：`git tag -a v0.0.1 -m "Release v0.0.1"`。
