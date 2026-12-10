@@ -15,12 +15,13 @@ max_lines_budget: 200
 
 ## 1. 工程命令与 Worktree 并行铁律速查 `<!-- @ai-card: commands -->`
 - **技术栈**：`WXT (MV3)` + `React 19` + `TypeScript 5 (Strict)` + `Tailwind CSS` + `Dexie.js (IndexedDB)` + `Vitest` + `pnpm`
-- **四道交付必过门禁**：`pnpm typecheck && pnpm lint && pnpm test && pnpm build`（产出 `.output/chrome-mv3`）
+- **五道交付必过门禁**：`pnpm version:check && pnpm typecheck && pnpm lint && pnpm test && pnpm build`（产出 `.output/chrome-mv3`）
+- **版本管理与发版审批**：`pnpm version:suggest`（生成版本号建议）· `pnpm version:bump <ver>`（经用户确认后更新 `package.json` 与 `CHANGELOG.md`）· Skill：`.agents/skills/version-and-release/SKILL.md`
 - **本地加载与分发**：`pnpm install` 后可用 `pnpm dev` 热更新或加载 `.output/chrome-mv3`。`pnpm zip` 生成 Chrome 压缩包。
-- **Worktree-Only 并行隔离与合流铁律（严禁在主仓库目录 `<MAIN_REPO>` 执行 `git checkout/switch` 切分支！）**：
+- **Worktree-Only 并行隔离与人工确认合流铁律（严禁在主仓库目录 `<MAIN_REPO>` 切分支，严禁未经用户确认擅自合入 `main`！）**：
   1. **防撞车认领**：先跑 `git worktree list` 与 `git branch --list "feat/REQ-*"`，自动认领时**必须跳过已有活跃分支/worktree 或 `zone` 写锁冲突的需求**。
   2. **创建隔离 Worktree（唯一从 `main` 切出）**：若当前在主目录 `<MAIN_REPO>`，执行 `git worktree add -b feat/REQ-xxx-<slug> .worktrees/REQ-xxx-<slug> main && cd .worktrees/REQ-xxx-<slug> && pnpm install --frozen-lockfile --prefer-offline`（若宿主工具已置于外部隔离 worktree，直接 `git checkout -B feat/REQ-xxx-<slug> main`）。
-  3. **安全变基合入 `main`、推送与清理**：在隔离 worktree 内 `git commit -m "<type>(<scope>): <subject> [REQ-xxx]"` -> `git rebase main && pnpm typecheck && pnpm test` -> `git -C "<MAIN_REPO>" merge --no-ff feat/REQ-xxx-<slug> -m "merge(main): integrate feat/REQ-xxx-<slug> [REQ-xxx]" && git -C "<MAIN_REPO>" push origin main` -> 卸载临时 worktree（或外部 worktree 执行 `git checkout --detach`）并 `git -C "<MAIN_REPO>" branch -d feat/REQ-xxx-<slug>`。
+  3. **先建议、待确认、再合流（`STD-07`）**：在隔离 worktree 内提交后运行 `pnpm version:suggest`，向用户呈报**合入建议与版本号建议**并等待明确确认；获批后再按需 `pnpm version:bump <ver>` -> `git rebase main && pnpm version:check && pnpm typecheck && pnpm test` -> `git -C "<MAIN_REPO>" merge --no-ff <branch>` -> `git -C "<MAIN_REPO>" push origin main` -> 卸载临时 worktree 并删除已合并分支。
 - **提示词模板入口**：任何任务不知道用什么提示词模板时，直查 [`docs/prompts/INDEX.md`](../prompts/INDEX.md)。
 
 ---

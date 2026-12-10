@@ -1,6 +1,6 @@
 {
   "name": "focus-reader",
-  "version": "1.0.0",
+  "version": "0.0.1",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -37,7 +37,10 @@
     "typecheck": "wxt prepare && tsc --noEmit",
     "lint": "eslint src entrypoints tests --max-warnings 0",
     "test": "vitest run",
-    "test:coverage": "vitest run --coverage"
+    "test:coverage": "vitest run --coverage",
+    "version:check": "node scripts/version.mjs check",
+    "version:suggest": "node scripts/version.mjs suggest",
+    "version:bump": "node scripts/version.mjs bump"
   },
   "dependencies": {
     "clsx": "^2.1.1",

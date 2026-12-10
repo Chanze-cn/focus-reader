@@ -36,6 +36,9 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Validate extension version (SemVer + MV3)
+        run: pnpm version:check
+
       - name: Run TypeScript typecheck
         run: pnpm typecheck
 

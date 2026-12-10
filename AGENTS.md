@@ -80,18 +80,29 @@
 2. 在 `docs/knowledge/dev-logs/` 下创建带机器可读 YAML 头（`exported_entrypoints`）的开发记录 `REQ-xxx-dev-log.md`。
 3. 将 `REQ-xxx-*.md` 与 `docs/requirements/REQ-INDEX.md` 的状态更新为 `DONE`（注：若处于多 Agent 并行 Builder 子任务模式，遵照 `05-multi-agent-topology.md` 由主控或 Librarian 统一更新 `REQ-INDEX.md`）。
 
-### Phase 6：Worktree 内提交、变基追平、合入主目录 `main`、清理 Worktree 并推送 GitHub
-严格按照 `docs/standards/01-git-workflow.md` 第 1.1 节执行完整收口：
-1. **在当前隔离 Worktree 内完成提交并追平最新 `main`**（优雅消解并行期间其他已合流任务对 `REQ-INDEX.md` / 速查表的更新）：
+### Phase 6：Worktree 内提交、发起合入与版本号确认，获批后再合入 `main` 并清理
+严格按照 `docs/standards/01-git-workflow.md` 第 1.1 节与 `docs/standards/07-versioning-and-release.md`（及 `.agents/skills/version-and-release/SKILL.md`）执行**人工确认制收口**：
+1. **在当前隔离 Worktree 内提交开发变更并生成版本号建议（严禁未经确认直接合入 `main` 或推送！）**：
    ```bash
    git add .
    git commit -m "feat(<scope>): <subject> [REQ-xxx]"
-   git rebase main
-   pnpm typecheck && pnpm test
+   pnpm version:suggest
    ```
-2. **合入主仓库根目录 `<MAIN_REPO>` 的 `main` 并推送至 GitHub**（多 Agent 主控编排下的 Builder 子任务仅做到上一步汇报主控，由主控统一合并）：
+   向用户呈报「合入 `main` 与版本号确认单」（包含改动摘要、门禁结果、当前版本、建议版本号及备选方案），**停下等待用户明确确认**：(a) 是否合入 `main` 并推送；(b) 采用哪个目标版本号（以及是否打 Tag）。
+2. **仅在收到用户明确确认后**，按确认结果执行版本升级（若变更版本号）、变基追平并合入主目录 `main` 推送 GitHub：
    ```bash
+   # 若用户确认升级版本号：
+   pnpm version:bump <confirmed-version>
+   git add package.json CHANGELOG.md
+   git commit -m "chore(release): bump version to v<confirmed-version>"
+
+   # 追平最新 main 并复验
+   git rebase main
+   pnpm version:check && pnpm typecheck && pnpm test
+
+   # 合入主仓库根目录 <MAIN_REPO> 的 main 并推送至 GitHub
    git -C "<MAIN_REPO>" merge --no-ff feat/REQ-xxx-<short-slug> -m "merge(main): integrate feat/REQ-xxx-<short-slug> [REQ-xxx]"
+   # 若用户确认打 Tag：git -C "<MAIN_REPO>" tag -a v<confirmed-version> -m "Release v<confirmed-version>"
    git -C "<MAIN_REPO>" push origin main
    ```
 3. **卸载清理临时 Worktree 与已合并分支**：
@@ -111,6 +122,7 @@
 | S-04 | `docs/standards/04-ui-design-system.md` | 简洁清爽 + 阅读障碍友好设计系统（色彩、字体、间距、组件规范） | 编写 HUD、Popup、看板、辅助层 UI 时 |
 | S-05 | `docs/standards/05-knowledge-base-spec.md` | 知识库目录结构、ADR 规范、Agent 读写回填协议 | 查阅设计或完成开发回写文档时 |
 | S-06 | `docs/standards/06-requirement-driven-dev.md` | 需求文档生命周期、一句话提示词模板、拆分原则 | 新增/修改需求单或派发 Agent 任务时 |
+| S-07 | `docs/standards/07-versioning-and-release.md` | SemVer 2.0.0 + MV3 版本规范、预发布 `0.x.y` 策略、合入与版本人工确认门禁 | 每次准备合入 `main` 或调整版本号前 |
 
 ### 3.2 面向 AI 的项目知识库（`docs/knowledge/`）
 | 编号 | 加载层级 | 文档路径 | 核心内容 |
@@ -137,4 +149,4 @@
 2. **禁止污染宿主页面**：Content Script 严禁向宿主页面注入全局未隔离的 CSS reset（如全局 `*`、`body` 不可逆样式修改）；所有插件浮层必须在 Shadow DOM 内渲染。
 3. **禁止隐私越界**：所有阅读行为与统计数据 100% 存储于用户本地浏览器，严禁任何未经声明的外部网络上报；默认不保存网页完整正文原文（仅保存标题、URL、域名、字数与段落级统计特征）。
 4. **禁止伪造验收状态**：若某项测试失败或环境受限无法验证，必须如实报告并将状态保持在 `IN_PROGRESS` 或标记 `BLOCKED`，严禁直接勾选 `[x]` 并标记 `DONE`。
-5. **禁止在主目录切分支、禁止分支套娃、禁止悬空不合 `main`**：严禁在主仓库根目录（`<MAIN_REPO>`）执行 `git checkout/switch` 切换分支（所有开发一律使用独立 `git worktree`）；严禁从非 `main` 分支套娃切出新分支；验证通过后必须变基追平并合入 `<MAIN_REPO>` 的 `main`、推送 `origin main` 且清理临时 worktree 与分支。
+5. **禁止在主目录切分支、禁止分支套娃、禁止未经用户确认合入 `main`**：严禁在主仓库根目录（`<MAIN_REPO>`）执行 `git checkout/switch` 切换分支（所有开发一律使用独立 `git worktree`）；严禁从非 `main` 分支套娃切出新分支；验证通过后必须先向用户提出**合入建议与版本号建议**，仅在获得用户明确确认后再变基合入 `<MAIN_REPO>` 的 `main`、推送 `origin main` 并清理临时 worktree 与分支。
