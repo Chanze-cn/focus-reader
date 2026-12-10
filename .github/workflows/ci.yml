@@ -7,10 +7,14 @@ on:
   pull_request:
     branches:
       - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   verify:
@@ -43,3 +47,110 @@ jobs:
 
       - name: Build Chromium MV3 extension
         run: pnpm build
+
+  package-and-release:
+    name: Package & Publish Extension (main)
+    needs: verify
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Package Chromium MV3 extension zip
+        run: pnpm zip
+
+      - name: Prepare release artifacts
+        id: artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION=$(node -p "require('./package.json').version")
+          SHORT_SHA="${GITHUB_SHA::7}"
+          ZIP_SOURCE=$(ls .output/focus-reader-*-chrome.zip | head -n 1)
+          if [ -z "$ZIP_SOURCE" ] || [ ! -f "$ZIP_SOURCE" ]; then
+            echo "Error: extension zip not found in .output/"
+            ls -la .output/
+            exit 1
+          fi
+          mkdir -p dist-release
+          STABLE_ZIP="dist-release/focus-reader-chrome-mv3.zip"
+          cp "$ZIP_SOURCE" "$STABLE_ZIP"
+          SHA256=$(sha256sum "$STABLE_ZIP" | awk '{print $1}')
+          {
+            echo "version=${VERSION}"
+            echo "short_sha=${SHORT_SHA}"
+            echo "zip_source=${ZIP_SOURCE}"
+            echo "stable_zip=${STABLE_ZIP}"
+            echo "sha256=${SHA256}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Upload extension zip to Actions Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: focus-reader-chrome-mv3-v${{ steps.artifacts.outputs.version }}-${{ steps.artifacts.outputs.short_sha }}
+          path: ${{ steps.artifacts.outputs.stable_zip }}
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Publish rolling GitHub Release (latest)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.artifacts.outputs.version }}
+          SHORT_SHA: ${{ steps.artifacts.outputs.short_sha }}
+          STABLE_ZIP: ${{ steps.artifacts.outputs.stable_zip }}
+          SHA256: ${{ steps.artifacts.outputs.sha256 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          COMMIT_MSG=$(git log -1 --pretty=%s)
+          BUILD_TIME=$(date -u '+%Y-%m-%d %H:%M:%S UTC')
+          cat <<EOF > dist-release/release-notes.md
+          ## FocusReader（清读）v${VERSION} — main 分支自动构建包
+
+          本发布由 GitHub Actions 在 \`main\` 分支更新后自动构建并同步。
+
+          - **版本号**：\`v${VERSION}\`
+          - **构建提交**：\`${SHORT_SHA}\` — ${COMMIT_MSG}
+          - **构建时间**：${BUILD_TIME}
+          - **安装包**：\`focus-reader-chrome-mv3.zip\`
+          - **SHA-256**：\`${SHA256}\`
+
+          ### Chrome / Edge 安装步骤
+          1. 下载下方附件 \`focus-reader-chrome-mv3.zip\` 并解压到本地目录（建议放在不会误删的固定位置）。
+          2. 浏览器地址栏打开 \`chrome://extensions\`（Edge 打开 \`edge://extensions\`）。
+          3. 打开右上角 **「开发者模式（Developer mode）」**。
+          4. 点击 **「加载已解压的扩展程序（Load unpacked）」**，选择解压后的文件夹即可使用。
+          EOF
+
+          git tag -f latest "$GITHUB_SHA"
+          git push origin refs/tags/latest --force
+
+          if gh release view latest >/dev/null 2>&1; then
+            gh release edit latest \
+              --title "FocusReader v${VERSION} (main 最新构建)" \
+              --notes-file dist-release/release-notes.md \
+              --latest
+            gh release upload latest "$STABLE_ZIP" --clobber
+          else
+            gh release create latest "$STABLE_ZIP" \
+              --title "FocusReader v${VERSION} (main 最新构建)" \
+              --notes-file dist-release/release-notes.md \
+              --latest
+          fi
