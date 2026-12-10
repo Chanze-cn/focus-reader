@@ -23,8 +23,25 @@ import { createInPageControls, type InPageControls } from './inpage-controls';
 const INITIAL_DETECTION_MS = 600;
 const DETECTION_WINDOW_MS = 8_000;
 const MUTATION_PROBE_MS = 500;
+const LAZY_WAKEUP_DEBOUNCE_MS = 1_500;
+const DYNAMIC_SYNC_DEBOUNCE_MS = 1_200;
+const DYNAMIC_SYNC_MAX_WAIT_MS = 4_000;
+const DYNAMIC_SYNC_MIN_STREAM_DELTA = 30;
 const logger = createLogger('PageTracking');
 const ASSIST_TOGGLES = ['rulerEnabled', 'cleanTypographyEnabled', 'pacerEnabled', 'hudCollapsed'];
+
+function isFocusReaderMutation(records: readonly MutationRecord[]): boolean {
+  return (
+    records.length > 0 &&
+    records.every((record) => {
+      const target = record.target;
+      if (target instanceof Element) {
+        return target.localName === 'fr-reading-ui' || Boolean(target.closest('fr-reading-ui'));
+      }
+      return false;
+    })
+  );
+}
 
 type DetectionTrigger = 'scheduled' | 'manual' | 'site-rule';
 
@@ -69,10 +86,15 @@ export function registerContentTracking(
   let pageRevision = 0;
   let pageHidden = false;
   let appliedPolicy: EffectiveTriggerPolicy | undefined;
+  let activeMode: TriggerMode = 'AUTO';
   let detectionQueue = Promise.resolve();
   let probe: MutationObserver | undefined;
   let probeTimer: number | undefined;
   let probeTimeout: number | undefined;
+  let syncObserver: MutationObserver | undefined;
+  let syncDebounceTimer: number | undefined;
+  let syncMaxWaitTimer: number | undefined;
+  let lastSyncAt = 0;
   const unsubscribeSettings = subscribeSettings((settings) => {
     settingsRevision += 1;
     const previous = controls.getSnapshot().settings;
@@ -96,6 +118,112 @@ export function registerContentTracking(
     probeTimeout = undefined;
     probe?.disconnect();
     probe = undefined;
+  }
+
+  function stopDynamicSync(): void {
+    window.clearTimeout(syncDebounceTimer);
+    window.clearTimeout(syncMaxWaitTimer);
+    syncDebounceTimer = undefined;
+    syncMaxWaitTimer = undefined;
+    syncObserver?.disconnect();
+    syncObserver = undefined;
+  }
+
+  function runDynamicSync(mode: TriggerMode, isStreamingFlush: boolean): void {
+    window.clearTimeout(syncDebounceTimer);
+    window.clearTimeout(syncMaxWaitTimer);
+    syncDebounceTimer = undefined;
+    syncMaxWaitTimer = undefined;
+    if (
+      !controller ||
+      controller.getSnapshot().status !== 'ACTIVE' ||
+      !ctx.isValid ||
+      pageHidden ||
+      url !== pageKey()
+    ) {
+      return;
+    }
+    lastSyncAt = Date.now();
+    try {
+      const { settings } = controls.getSnapshot();
+      const next = detectAndExtractArticle(document, url, {
+        baselineWpm: controller.baselineWpm,
+        minArticleWords: settings.minArticleWords,
+        forceManual: mode !== 'AUTO',
+      });
+      if (!next.isArticle) return;
+      if (
+        isStreamingFlush &&
+        next.totalWords - controller.getSnapshot().totalWords < DYNAMIC_SYNC_MIN_STREAM_DELTA
+      ) {
+        return;
+      }
+      controller.syncArticle(next);
+    } catch {
+      logger.warn('Could not sync updated dynamic content');
+    }
+  }
+
+  function startDynamicSync(mode: TriggerMode): void {
+    stopDynamicSync();
+    if (!document.body || !controller || controller.getSnapshot().status !== 'ACTIVE') return;
+    lastSyncAt = Date.now();
+    syncObserver = new MutationObserver((records) => {
+      if (
+        !controller ||
+        controller.getSnapshot().status !== 'ACTIVE' ||
+        isFocusReaderMutation(records)
+      ) {
+        return;
+      }
+      window.clearTimeout(syncDebounceTimer);
+      syncDebounceTimer = window.setTimeout(() => {
+        runDynamicSync(mode, false);
+      }, DYNAMIC_SYNC_DEBOUNCE_MS);
+      if (syncMaxWaitTimer === undefined) {
+        const remaining = Math.max(0, DYNAMIC_SYNC_MAX_WAIT_MS - (Date.now() - lastSyncAt));
+        syncMaxWaitTimer = window.setTimeout(() => {
+          runDynamicSync(mode, true);
+        }, remaining);
+      }
+    });
+    syncObserver.observe(document.body, {
+      childList: true,
+      characterData: true,
+      subtree: true,
+    });
+  }
+
+  function startLazyWakeup(
+    mode: TriggerMode,
+    attempt: number,
+    current: () => boolean,
+  ): void {
+    probe?.disconnect();
+    probe = undefined;
+    window.clearTimeout(probeTimer);
+    probeTimer = undefined;
+    probeTimeout = undefined;
+    if (!current() || attempt !== generation || !document.body) return;
+
+    probe = new MutationObserver((records) => {
+      if (isFocusReaderMutation(records)) return;
+      window.clearTimeout(probeTimer);
+      probeTimer = window.setTimeout(() => {
+        probeTimer = undefined;
+        if (!current() || attempt !== generation) return;
+        try {
+          startIfArticle(mode);
+        } catch {
+          cancelDetection();
+          logger.warn('Could not inspect the updated article');
+        }
+      }, LAZY_WAKEUP_DEBOUNCE_MS);
+    });
+    probe.observe(document.body, {
+      childList: true,
+      subtree: true,
+    });
   }
 
   function startIfArticle(mode: TriggerMode): ArticleDetectionResult {
@@ -126,7 +254,9 @@ export function registerContentTracking(
         rate: (payload) => sendToBackground({ type: 'SESSION_SUBMIT_RATING', payload }),
       },
     });
+    activeMode = mode;
     cancelDetection();
+    startDynamicSync(mode);
     onControllerChange?.(controller);
     return result;
   }
@@ -193,7 +323,9 @@ export function registerContentTracking(
         subtree: true,
         attributeFilter: ['class', 'style', 'hidden', 'aria-hidden'],
       });
-      probeTimeout = window.setTimeout(cancelDetection, DETECTION_WINDOW_MS);
+      probeTimeout = window.setTimeout(() => {
+        startLazyWakeup(mode, attempt, current);
+      }, DETECTION_WINDOW_MS);
     } catch {
       if (!current()) return;
       cancelDetection();
@@ -210,6 +342,7 @@ export function registerContentTracking(
 
   function resetPageSession(): void {
     cancelDetection();
+    stopDynamicSync();
     if (controller) {
       controller.stop();
       controller = null;
@@ -235,11 +368,16 @@ export function registerContentTracking(
 
   async function toggle(action: unknown): Promise<MessageResult<ActiveTabStatus>> {
     if (action === 'START') await requestDetection('manual');
-    else if (action === 'PAUSE') controller?.pause();
-    else if (action === 'RESUME') controller?.resume();
-    else if (action === 'STOP') {
+    else if (action === 'PAUSE') {
+      stopDynamicSync();
+      controller?.pause();
+    } else if (action === 'RESUME') {
+      controller?.resume();
+      startDynamicSync(activeMode);
+    } else if (action === 'STOP') {
       pageRevision += 1;
       cancelDetection();
+      stopDynamicSync();
       controller?.stop();
     } else {
       return { ok: false, error: '阅读控制操作无效' };

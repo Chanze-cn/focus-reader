@@ -352,4 +352,78 @@ describe('SessionController', () => {
       expect.objectContaining({ startOffsetMs: 0, endOffsetMs: 21_000, wordsReadDelta: 300 }),
     ]);
   });
+
+  it('should sync dynamically appended paragraphs without double counting read words or losing progress on virtual unmount', async () => {
+    const p1 = readerParagraph(0, 400, 16_000);
+    const p2 = readerParagraph(1, 100, 4_000);
+    const { reading } = start([p1, p2]);
+    showParagraphs(p1);
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect(reading.getSnapshot()).toMatchObject({
+      totalWords: 500,
+      readWords: 400,
+      progressRatio: 0.8,
+    });
+    expect(reading.isDynamicContent).toBe(false);
+
+    // Dynamically append 1000 words
+    const p3 = readerParagraph(2, 1_000, 40_000);
+    const synced = reading.syncArticle(readerArticle([p1, p2, p3]));
+    expect(synced).toBe(true);
+    expect(reading.isDynamicContent).toBe(true);
+    expect(reading.getSnapshot()).toMatchObject({
+      totalWords: 1_500,
+      readWords: 400,
+    });
+    expect(reading.getSnapshot().progressRatio).toBeCloseTo(400 / 1_500, 5);
+
+    // Re-observing p1 must not double count; reading p2 + p3 reaches 100%
+    showParagraphs(p1, p2, p3);
+    await vi.advanceTimersByTimeAsync(12_000);
+    expect(reading.getSnapshot()).toMatchObject({
+      totalWords: 1_500,
+      readWords: 1_500,
+      progressRatio: 1,
+    });
+
+    // Virtual scrolling unmounts p1/p2: totalWords and readWords stay monotonic
+    reading.syncArticle(readerArticle([p3]));
+    expect(reading.getSnapshot()).toMatchObject({
+      totalWords: 1_500,
+      readWords: 1_500,
+      progressRatio: 1,
+    });
+  });
+
+  it('should pause reading accumulation and prevent false stalls while typing in an input', async () => {
+    const paragraph = readerParagraph(0, 200, 40_000);
+    const { reading } = start([paragraph]);
+    showParagraphs(paragraph);
+    await vi.advanceTimersByTimeAsync(3_000);
+    const beforeTyping = reading.getSnapshot();
+    expect(beforeTyping.focusedMs).toBe(3_000);
+
+    const textarea = document.createElement('textarea');
+    document.body.append(textarea);
+    textarea.focus();
+    for (let second = 0; second < 30; second += 1) {
+      textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true }));
+      await vi.advanceTimersByTimeAsync(1_000);
+    }
+    expect(reading.getSnapshot()).toMatchObject({
+      currentState: 'DISTRACTED',
+      focusedMs: 3_000,
+      stalledMs: 0,
+      stallCount: 0,
+      readWords: 0,
+    });
+
+    // Blur and resume reading after the 2s input grace period
+    textarea.blur();
+    await vi.advanceTimersByTimeAsync(3_000);
+    window.dispatchEvent(new MouseEvent('mousemove'));
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(reading.getSnapshot().currentState).toBe('FOCUSED');
+    expect(reading.getSnapshot().focusedMs).toBeGreaterThan(3_000);
+  });
 });

@@ -3,7 +3,7 @@ import { countMixedWords, estimateReadingDurationMs } from './word-counter';
 
 const HTML_NAMESPACE = 'http://www.w3.org/1999/xhtml';
 const IGNORED_ELEMENTS =
-  'script, style, noscript, svg, canvas, iframe, form, button, nav, header, footer, aside, [hidden], [aria-hidden="true" i], [role="navigation"]';
+  'script, style, noscript, svg, canvas, iframe, form, button, nav, header, footer, aside, textarea, input, [contenteditable=""], [contenteditable="true" i], [contenteditable="plaintext-only" i], [role="textbox"], [hidden], [aria-hidden="true" i], [role="navigation"]';
 const NOISE_NAME =
   /comment|sidebar|related|recommend|footer|navbar|breadcrumb|share|(?:^|[\s_-])(?:ad-|toc(?:$|[\s_-]))/i;
 const PARAGRAPH_SELECTOR = 'p, li, blockquote, h1, h2, h3, h4, pre';
@@ -18,6 +18,7 @@ const TEXT_BREAK_SELECTOR = `br, ${PARAGRAPH_SELECTOR}, ${CONTAINER_SELECTOR}`;
 const NOISE_CONTAINER_SELECTOR = `${CONTAINER_SELECTOR}, p, li, ul, ol, dl, table, details, blockquote`;
 const MIN_PARAGRAPH_READ_MS = 2_500;
 const PREVIEW_CHARACTERS = 48;
+const SUBSTANTIVE_ARTICLE_MAX_LINK_DENSITY = 0.45;
 
 interface ExtractedContent {
   rootElement: HTMLElement;
@@ -115,6 +116,51 @@ function readBlock(
   };
 }
 
+function findLowestCommonAncestor(elements: readonly HTMLElement[]): HTMLElement | null {
+  const first = elements[0];
+  if (!first) return null;
+  let common: HTMLElement | null = first;
+  for (let index = 1; index < elements.length; index += 1) {
+    const target = elements[index]!;
+    while (common && !common.contains(target)) {
+      common = common.parentElement;
+    }
+    if (!common) return null;
+  }
+  return common;
+}
+
+function resolveAggregatedCandidate(
+  best: ContainerCandidate,
+  candidates: ReadonlyMap<HTMLElement, ContainerCandidate>,
+  articleCandidates: readonly ContainerCandidate[],
+): ContainerCandidate {
+  if (best.priority !== 2) return best;
+  const scope = best.element.closest<HTMLElement>(MAIN_SELECTOR);
+  const substantive = articleCandidates.filter(
+    (candidate) =>
+      candidate.score > 0 &&
+      candidate.linkDensity < SUBSTANTIVE_ARTICLE_MAX_LINK_DENSITY &&
+      (!scope || scope.contains(candidate.element)),
+  );
+  const independent = substantive.filter(
+    (candidate) =>
+      !substantive.some(
+        (other) => other.element !== candidate.element && other.element.contains(candidate.element),
+      ),
+  );
+  if (independent.length < 2) return best;
+
+  let current = findLowestCommonAncestor(independent.map((candidate) => candidate.element));
+  while (current) {
+    const hit = candidates.get(current);
+    if (hit) return hit;
+    if (current === scope) break;
+    current = current.parentElement;
+  }
+  return (scope && candidates.get(scope)) ?? best;
+}
+
 export function extractArticleContent(
   doc: Document,
   baselineWpm: number,
@@ -123,6 +169,8 @@ export function extractArticleContent(
   if (!doc.body) return null;
   const readableElements = new WeakMap<Element, boolean>();
   const blocks: CountedBlock[] = [];
+  const candidates = new Map<HTMLElement, ContainerCandidate>();
+  const articleCandidates: ContainerCandidate[] = [];
   let totalTextLength = 0;
   let totalLinkTextLength = 0;
   let best: ContainerCandidate | undefined;
@@ -171,21 +219,25 @@ export function extractArticleContent(
     const textLength = totalTextLength - textBefore;
     const linkTextLength = totalLinkTextLength - linkTextBefore;
     const score = textLength - linkTextLength;
+    const candidate: ContainerCandidate = {
+      element,
+      start,
+      end: blocks.length,
+      priority,
+      score,
+      linkDensity: linkTextLength / textLength,
+    };
+    candidates.set(element, candidate);
+    if (priority === 2) articleCandidates.push(candidate);
     if (!best || priority > best.priority || (priority === best.priority && score > best.score)) {
-      best = {
-        element,
-        start,
-        end: blocks.length,
-        priority,
-        score,
-        linkDensity: linkTextLength / textLength,
-      };
+      best = candidate;
     }
   }
 
   if (doc.documentElement && !isReadable(doc.documentElement)) return null;
   scan(doc.body, false, true);
   if (!best) return null;
+  best = resolveAggregatedCandidate(best, candidates, articleCandidates);
 
   let totalWords = 0;
   let cjkCharCount = 0;
