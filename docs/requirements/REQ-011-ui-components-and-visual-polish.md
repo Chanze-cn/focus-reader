@@ -3,7 +3,7 @@ req_id: REQ-011
 title: "全端 UI 组件清爽升级、表单弹窗美学精修与 v1.0.0 正式版收口"
 milestone: M6
 priority: P1
-status: READY
+status: DONE
 zone: "ZONE-CONTRACT, ZONE-UI-INPAGE, ZONE-UI-DASHBOARD"
 depends_on: [REQ-010]
 context_docs:
@@ -15,7 +15,7 @@ context_docs:
   - docs/standards/04-ui-design-system.md
   - docs/knowledge/05-multi-agent-topology.md
 created_at: 2026-12-09
-updated_at: 2026-12-09
+updated_at: 2026-12-10
 ---
 
 # REQ-011：全端 UI 组件清爽升级、表单弹窗美学精修与 v1.0.0 正式版收口
@@ -181,15 +181,15 @@ export function AlertBanner(props: {
 ## 7. 验收标准清单（Acceptance Criteria）
 > Agent 完成开发后必须逐项实测核验，通过后勾选 `[x]`：
 
-- [ ] **AC-1（全仓零裸原生控件）**：全仓 `src/ui/` 与 `entrypoints/` 不存在未美化的 `<select>`、`<input type="checkbox">`、`<input type="file">` 与 `window.confirm()`；主题切换（顶栏 + 设置页）支持浅色 / 暖纸 / 深色 / 跟随系统一键切换且三主题配色和谐。
-- [ ] **AC-2（表单、滑块与弹窗体验）**：设置页 5 项范围参数升级为 `Slider` 且实时预览卡片同步呈现行高/字距/高亮尺窗口与遮罩；备份页支持拖拽导入、`ConfirmDialog` 二次确认与 `AlertBanner` 语义反馈。
-- [ ] **AC-3（HUD 与看板交互打磨）**：HUD 抽屉采用迷你 Switch、三格停靠分段、轻量图标与定制 range 滑块；`Switch` 具备平滑过渡；专注日历格子点击/键盘选中与右侧每日时长及底部明细联动；`package.json` 与构建产物 `manifest.json` 版本号均为 `1.0.0`。
-- [ ] **AC-4（全工程交付门禁）**：新增与既有单测 100% 通过，`pnpm typecheck && pnpm lint && pnpm test && pnpm build` 全部 0 错误通过。
+- [x] **AC-1（全仓零裸原生控件）**：全仓 `src/ui/` 与 `entrypoints/` 不存在未美化的 `<select>`、`<input type="checkbox">`、`<input type="file">` 与 `window.confirm()`；主题切换（顶栏 + 设置页）支持浅色 / 暖纸 / 深色 / 跟随系统一键切换且三主题配色和谐。
+- [x] **AC-2（表单、滑块与弹窗体验）**：设置页 5 项范围参数升级为 `Slider` 且实时预览卡片同步呈现行高/字距/高亮尺窗口与遮罩；备份页支持拖拽导入、`ConfirmDialog` 二次确认与 `AlertBanner` 语义反馈。
+- [x] **AC-3（HUD 与看板交互打磨）**：HUD 抽屉采用迷你 Switch、三格停靠分段、轻量图标与定制 range 滑块；`Switch` 具备平滑过渡；专注日历格子点击/键盘选中与右侧每日时长及底部明细联动；`package.json` 与构建产物 `manifest.json` 版本号均为 `1.0.0`。
+- [x] **AC-4（全工程交付门禁）**：新增与既有单测 100% 通过，`pnpm typecheck && pnpm lint && pnpm test && pnpm build` 全部 0 错误通过。
 
 ---
 
 ## 8. Agent 交付收口检查单（Delivery & Writeback Checklist）
-- [ ] 已核对代码与 `docs/standards/04-ui-design-system.md`、`docs/standards/02-directory-structure.md` 及 `00-AI-CHEATSHEET.md` 完全一致。
-- [ ] 已在 `docs/knowledge/dev-logs/REQ-011-dev-log.md` 写入带标准 YAML `exported_entrypoints` 头部的交接日志。
-- [ ] 已将本文档顶部 `status` 及 `docs/requirements/REQ-INDEX.md` 中对应状态更新为 `DONE`。
-- [ ] 已按 `docs/standards/01-git-workflow.md` 使用独立 `git worktree`（未在主仓库根目录切换分支）完成规范提交（携带 `[REQ-011]`），变基追平最新 `main` 后通过 `--no-ff` 合并进主仓库 `main`、推送 `origin main` 并清理临时 worktree 与分支。
+- [x] 已核对代码与 `docs/standards/04-ui-design-system.md`、`docs/standards/02-directory-structure.md` 及 `00-AI-CHEATSHEET.md` 完全一致。
+- [x] 已在 `docs/knowledge/dev-logs/REQ-011-dev-log.md` 写入带标准 YAML `exported_entrypoints` 头部的交接日志。
+- [x] 已将本文档顶部 `status` 及 `docs/requirements/REQ-INDEX.md` 中对应状态更新为 `DONE`。
+- [x] 已按 `docs/standards/01-git-workflow.md` 使用独立 `git worktree`（未在主仓库根目录切换分支）完成规范提交（携带 `[REQ-011]`），变基追平最新 `main` 后通过 `--no-ff` 合并进主仓库 `main`、推送 `origin main` 并清理临时 worktree 与分支。

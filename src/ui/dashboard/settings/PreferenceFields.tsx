@@ -1,4 +1,6 @@
-import { useId, useState, type ReactElement } from 'react';
+import { useId, useRef, useState, type ReactElement } from 'react';
+import { Slider } from '@/ui/primitives/Slider';
+import { AlertBanner } from '@/ui/primitives/AlertBanner';
 import { cn } from '@/utils/cn';
 
 export const SETTINGS_INPUT =
@@ -12,7 +14,6 @@ interface NumberPreferenceProps {
   step?: number;
   unit?: string;
   onSave: (value: number) => Promise<void>;
-  onPreview?: (value: number | null) => void;
 }
 
 export function NumberPreference({
@@ -23,7 +24,6 @@ export function NumberPreference({
   step = 1,
   unit,
   onSave,
-  onPreview,
 }: NumberPreferenceProps): ReactElement {
   const id = useId();
   const [draft, setDraft] = useState<string>();
@@ -49,7 +49,6 @@ export function NumberPreference({
           onChange={({ currentTarget: input }) => {
             setDraft(input.value);
             setInvalid(false);
-            onPreview?.(input.validity.valid ? input.valueAsNumber : null);
           }}
           onKeyUp={({ key, currentTarget }) => {
             if (key === 'Enter') currentTarget.blur();
@@ -57,7 +56,6 @@ export function NumberPreference({
           onBlur={({ currentTarget: input }) => {
             const next = input.valueAsNumber;
             const submitted = input.value;
-            onPreview?.(null);
             if (!input.validity.valid) {
               setDraft(undefined);
               setInvalid(true);
@@ -78,44 +76,55 @@ export function NumberPreference({
         )}
       </div>
       {invalid && (
-        <p id={`${id}-error`} role="alert" className="text-sm text-fr-secondary">
-          {maximum === undefined
-            ? `请输入不小于 ${minimum} 的有效数值。`
-            : `请输入 ${minimum} 到 ${maximum} 之间的有效数值。`}
-        </p>
+        <div id={`${id}-error`}>
+          <AlertBanner tone="warning">
+            {maximum === undefined
+              ? `请输入不小于 ${minimum} 的有效数值。`
+              : `请输入 ${minimum} 到 ${maximum} 之间的有效数值。`}
+          </AlertBanner>
+        </div>
       )}
     </div>
   );
 }
 
-export function SelectPreference<Value extends string>({
+export function RangePreference({
   label,
   value,
-  options,
-  onChange,
-}: {
-  label: string;
-  value: Value;
-  options: readonly { value: Value; label: string }[];
-  onChange: (value: Value) => void;
+  minimum,
+  maximum,
+  step,
+  unit,
+  onSave,
+  onPreview,
+}: NumberPreferenceProps & {
+  maximum: number;
+  onPreview?: (value: number | null) => void;
 }): ReactElement {
+  const [draft, setDraft] = useState<number | null>(null);
+  const revision = useRef(0);
   return (
-    <label className="block space-y-1.5 text-sm font-medium">
-      <span className="block">{label}</span>
-      <select
-        className={SETTINGS_INPUT}
-        value={value}
-        onChange={({ currentTarget }) => {
-          const selected = options.find(({ value }) => value === currentTarget.value);
-          if (selected) onChange(selected.value);
-        }}
-      >
-        {options.map(({ value, label }) => (
-          <option key={value} value={value}>
-            {label}
-          </option>
-        ))}
-      </select>
-    </label>
+    <Slider
+      label={label}
+      value={draft ?? value}
+      min={minimum}
+      max={maximum}
+      step={step}
+      unit={unit}
+      onValueChange={(next) => {
+        revision.current++;
+        setDraft(next);
+        onPreview?.(next);
+      }}
+      onValueCommit={(next) => {
+        const submitted = revision.current;
+        void onSave(next).finally(() => {
+          if (revision.current === submitted) {
+            setDraft(null);
+            onPreview?.(null);
+          }
+        });
+      }}
+    />
   );
 }

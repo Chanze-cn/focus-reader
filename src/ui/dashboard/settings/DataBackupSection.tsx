@@ -1,4 +1,7 @@
-import { useState, type ReactElement } from 'react';
+import { BackupFileField } from './BackupFileField';
+import { AlertBanner } from '@/ui/primitives/AlertBanner';
+import { ConfirmDialog } from '@/ui/primitives/ConfirmDialog';
+import { useRef, useState, type ReactElement } from 'react';
 import { useDashboardQuery } from '@/hooks/use-dashboard-query';
 import {
   clearReadingHistory,
@@ -14,6 +17,20 @@ import { Button } from '@/ui/primitives/Button';
 import { Card } from '@/ui/primitives/Card';
 import { toDateKey } from '@/utils/date';
 
+const prompts = {
+  replace: {
+    title: '全量覆盖',
+    description: '备份将替换本机的阅读历史、阅读偏好和站点规则。',
+    confirm: '确认覆盖',
+  },
+  clear: {
+    title: '清空阅读历史',
+    description: '将删除全部阅读历史，并结束已打开文章的当前会话。',
+    confirm: '确认清空',
+  },
+  reset: { title: '恢复默认设置', description: '将恢复默认阅读与显示偏好。', confirm: '确认恢复' },
+} as const;
+
 function downloadText(filename: string, content: string, type: string): void {
   const url = URL.createObjectURL(new Blob([content], { type }));
   const link = document.createElement('a');
@@ -26,6 +43,10 @@ function downloadText(filename: string, content: string, type: string): void {
 export function DataBackupSection(): ReactElement {
   const totals = useDashboardQuery(countBackupData);
   const [preview, setPreview] = useState<ReturnType<typeof parseAndValidateBackupJson>>();
+  const [file, setFile] = useState<File>();
+  const [confirmation, setConfirmation] = useState<'replace' | 'clear' | 'reset'>();
+  const [inspecting, setInspecting] = useState(false);
+  const generation = useRef(0);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
@@ -55,32 +76,34 @@ export function DataBackupSection(): ReactElement {
   }
 
   async function inspect(file: File): Promise<void> {
-    setBusy(true);
+    const current = ++generation.current;
+    setFile(file);
+    setInspecting(true);
     setPreview(undefined);
     setError('');
     setStatus('');
     try {
-      setPreview(parseAndValidateBackupJson(await file.text()));
+      if (!/\.json$/i.test(file.name)) throw new Error('请选择扩展名为 .json 的备份文件。');
+      if (!file.size) throw new Error('备份文件为空，请重新选择。');
+      const content = await file.text();
+      if (current === generation.current) setPreview(parseAndValidateBackupJson(content));
     } catch (reason) {
+      if (current !== generation.current) return;
       setError(reason instanceof Error ? reason.message : '无法读取备份文件，请重新选择。');
     } finally {
-      setBusy(false);
+      if (current === generation.current) setInspecting(false);
     }
   }
 
   function restore(mode: 'MERGE' | 'REPLACE'): void {
     if (!preview || busy) return;
-    if (
-      mode === 'REPLACE' &&
-      !window.confirm('全量覆盖会替换当前阅读历史、阅读偏好和站点规则。确认继续？')
-    )
-      return;
     void run(async () => {
       const { importedSessions, skippedDuplicates } = await importBackupPayload(
         preview.payload,
         mode,
       );
       setPreview(undefined);
+      setFile(undefined);
       return mode === 'MERGE'
         ? `合并完成，写入 ${importedSessions} 篇，跳过 ${skippedDuplicates} 篇已有会话。`
         : `备份已恢复，共 ${importedSessions} 篇会话。`;
@@ -108,7 +131,7 @@ export function DataBackupSection(): ReactElement {
       </div>
       <div className="flex flex-wrap gap-2">
         <Button
-          disabled={busy}
+          disabled={busy || inspecting}
           onClick={() =>
             void run(async () => {
               const backup = await exportFullBackupJson();
@@ -125,34 +148,25 @@ export function DataBackupSection(): ReactElement {
         </Button>
         <Button
           variant="secondary"
-          disabled={busy}
+          disabled={busy || inspecting}
           onClick={() => downloadCsv('sessions', '阅读会话明细表', exportSessionsCsv)}
         >
           导出会话 CSV
         </Button>
         <Button
           variant="secondary"
-          disabled={busy}
+          disabled={busy || inspecting}
           onClick={() => downloadCsv('daily', '每日训练趋势表', exportDailyStatsCsv)}
         >
           导出每日统计 CSV
         </Button>
       </div>
       <div className="space-y-3 border-t border-fr-border pt-4">
-        <label className="block space-y-2 text-sm font-medium">
-          <span className="block">选择 JSON 备份文件</span>
-          <input
-            type="file"
-            accept=".json,application/json"
-            disabled={busy}
-            className="block w-full rounded-md text-fr-secondary file:mr-3 file:rounded-md file:border file:border-fr-border file:bg-fr-surface file:px-3 file:py-2 file:text-fr-primary"
-            onChange={({ currentTarget }) => {
-              const file = currentTarget.files?.[0];
-              currentTarget.value = '';
-              if (file) void inspect(file);
-            }}
-          />
-        </label>
+        <BackupFileField
+          file={file}
+          disabled={busy || !!confirmation}
+          onFile={(file) => void inspect(file)}
+        />
         {preview && (
           <section
             aria-label="备份预览"
@@ -180,13 +194,24 @@ export function DataBackupSection(): ReactElement {
               增量合并按会话编号去重，并保留本机已保存的阅读偏好。
             </p>
             <div className="flex flex-wrap gap-2">
-              <Button disabled={busy} onClick={() => restore('MERGE')}>
+              <Button disabled={busy || inspecting} onClick={() => restore('MERGE')}>
                 增量合并（推荐）
               </Button>
-              <Button variant="secondary" disabled={busy} onClick={() => restore('REPLACE')}>
+              <Button
+                variant="secondary"
+                disabled={busy || inspecting}
+                onClick={() => setConfirmation('replace')}
+              >
                 全量覆盖
               </Button>
-              <Button variant="secondary" disabled={busy} onClick={() => setPreview(undefined)}>
+              <Button
+                variant="secondary"
+                disabled={busy || inspecting}
+                onClick={() => {
+                  setPreview(undefined);
+                  setFile(undefined);
+                }}
+              >
                 取消导入
               </Button>
             </div>
@@ -198,48 +223,47 @@ export function DataBackupSection(): ReactElement {
         <div className="flex flex-wrap gap-2">
           <Button
             variant="secondary"
-            disabled={busy}
-            onClick={() => {
-              if (!window.confirm('将删除全部阅读历史，并结束已打开文章的当前会话。确认清空？'))
-                return;
-              void run(async () => {
-                await clearReadingHistory();
-                return '历史阅读记录已清空。';
-              }, '无法清空阅读历史，请重试。');
-            }}
+            disabled={busy || inspecting}
+            onClick={() => setConfirmation('clear')}
           >
             清空全部历史阅读记录
           </Button>
           <Button
             variant="secondary"
-            disabled={busy}
-            onClick={() => {
-              if (!window.confirm('将恢复默认阅读与显示偏好。确认继续？')) return;
-              void run(async () => {
-                await updateSettings(DEFAULT_USER_SETTINGS);
-                return '已恢复默认设置。';
-              }, '无法恢复默认设置，请重试。');
-            }}
+            disabled={busy || inspecting}
+            onClick={() => setConfirmation('reset')}
           >
             恢复默认设置
           </Button>
         </div>
       </div>
-      {busy && (
-        <p role="status" className="text-sm text-fr-secondary">
-          正在处理本地数据…
-        </p>
+      {confirmation && (
+        <ConfirmDialog
+          open
+          title={prompts[confirmation].title}
+          description={prompts[confirmation].description}
+          confirmLabel={prompts[confirmation].confirm}
+          tone="warning"
+          onCancel={() => setConfirmation(undefined)}
+          onConfirm={() => {
+            setConfirmation(undefined);
+            if (confirmation === 'replace') restore('REPLACE');
+            if (confirmation === 'clear')
+              void run(async () => {
+                await clearReadingHistory();
+                return '历史阅读记录已清空。';
+              }, '无法清空阅读历史，请重试。');
+            if (confirmation === 'reset')
+              void run(async () => {
+                await updateSettings(DEFAULT_USER_SETTINGS);
+                return '已恢复默认设置。';
+              }, '无法恢复默认设置，请重试。');
+          }}
+        />
       )}
-      {status && (
-        <p role="status" className="text-sm text-fr-secondary tabular-nums">
-          {status}
-        </p>
-      )}
-      {error && (
-        <p role="alert" className="text-sm text-fr-secondary">
-          {error}
-        </p>
-      )}
+      {(busy || inspecting) && <AlertBanner tone="info">正在处理本地数据…</AlertBanner>}
+      {status && <AlertBanner tone="success">{status}</AlertBanner>}
+      {error && <AlertBanner tone="warning">{error}</AlertBanner>}
     </Card>
   );
 }

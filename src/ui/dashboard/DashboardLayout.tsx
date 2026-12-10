@@ -2,7 +2,8 @@ import type { MouseEvent, ReactElement, ReactNode } from 'react';
 import { ChartNoAxesCombined, Gauge, ListTree, Settings2 } from 'lucide-react';
 import type { DashboardRange } from '@/core/analytics/reading-insights';
 import type { DashboardTheme } from '@/hooks/use-dashboard-theme';
-import { THEMES, type UserSettings } from '@/types/storage';
+import { ThemeControl } from './ThemeControl';
+import { AlertBanner } from '@/ui/primitives/AlertBanner';
 import { cn } from '@/utils/cn';
 
 export const DASHBOARD_SECTIONS = [
@@ -19,13 +20,6 @@ export interface DashboardLocation {
   range: DashboardRange;
   sessionId: string | null;
 }
-
-const THEME_LABELS: Record<UserSettings['theme'], string> = {
-  light: '浅色',
-  'warm-paper': '暖纸色',
-  dark: '深色',
-  system: '跟随系统',
-};
 
 export const DASHBOARD_RANGES = [
   { value: 7, label: '近 7 天' },
@@ -81,56 +75,35 @@ export function DashboardLayout({
               清读 <span className="ml-1 text-sm font-medium text-fr-secondary">FocusReader</span>
             </span>
           </a>
-          <label className="flex items-center gap-2 text-sm text-fr-secondary">
-            主题
-            <select
-              className="min-h-10 rounded-md border border-fr-border bg-fr-surface px-2.5 text-sm text-fr-primary"
-              value={theme}
-              disabled={pending}
-              onChange={({ currentTarget }) => {
-                const selected = THEMES.find((option) => option === currentTarget.value);
-                if (selected) void selectTheme(selected);
-              }}
-            >
-              {THEMES.map((value) => (
-                <option key={value} value={value}>
-                  {THEME_LABELS[value]}
-                </option>
-              ))}
-            </select>
-          </label>
-          {error && (
-            <p role="alert" className="w-full text-right text-sm text-fr-secondary">
-              {error}
-            </p>
-          )}
+          <nav
+            aria-label="看板导航"
+            className="order-last grid w-full grid-cols-2 gap-1 sm:flex lg:order-none lg:w-auto"
+          >
+            {DASHBOARD_SECTIONS.map(({ route, label, icon: Icon }) => {
+              const selected = route === section.route;
+              const next: DashboardLocation = { route, range, sessionId: null };
+              return (
+                <a
+                  key={route}
+                  href={dashboardHref(next)}
+                  onClick={(event) => follow(event, next)}
+                  aria-current={selected ? 'page' : undefined}
+                  className={cn(
+                    'flex min-h-10 items-center gap-2 rounded-md px-2.5 py-2 text-xs leading-snug font-medium sm:px-3 sm:text-sm',
+                    selected
+                      ? 'bg-fr-focused-soft text-fr-accent'
+                      : 'text-fr-secondary hover:bg-fr-subtle',
+                  )}
+                >
+                  <Icon className="size-4 shrink-0" aria-hidden="true" />
+                  {label}
+                </a>
+              );
+            })}
+          </nav>
+          <ThemeControl compact value={theme} disabled={pending} onChange={selectTheme} />
+          {error && <AlertBanner tone="warning">{error}</AlertBanner>}
         </div>
-        <nav
-          aria-label="看板导航"
-          className="mx-auto grid max-w-6xl grid-cols-2 gap-1 px-4 pb-2 sm:flex sm:flex-wrap sm:gap-2 sm:px-6"
-        >
-          {DASHBOARD_SECTIONS.map(({ route, label, icon: Icon }) => {
-            const selected = route === section.route;
-            const next: DashboardLocation = { route, range, sessionId: null };
-            return (
-              <a
-                key={route}
-                href={dashboardHref(next)}
-                onClick={(event) => follow(event, next)}
-                aria-current={selected ? 'page' : undefined}
-                className={cn(
-                  'flex min-h-10 items-center gap-2 rounded-md px-2.5 py-2 text-xs leading-snug font-medium sm:px-3 sm:text-sm',
-                  selected
-                    ? 'bg-fr-focused-soft text-fr-accent'
-                    : 'text-fr-secondary hover:bg-fr-subtle',
-                )}
-              >
-                <Icon className="size-4 shrink-0" aria-hidden="true" />
-                {label}
-              </a>
-            );
-          })}
-        </nav>
       </header>
       <main className="mx-auto max-w-6xl space-y-5 px-4 py-6 sm:px-6 sm:py-8">
         <div className="flex flex-wrap items-center justify-between gap-4">

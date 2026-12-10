@@ -2,7 +2,7 @@
 doc_id: KB-CHEATSHEET
 title: FocusReader AI 全局高密度速查表（Single-Page Context Anchor）
 status: ACTIVE
-last_updated: 2026-12-09
+last_updated: 2026-12-10
 ai_consumption_tier: L0-MANDATORY
 max_lines_budget: 200
 ---
@@ -114,11 +114,11 @@ max_lines_budget: 200
 | 跨端通信总线与 BG 路由 | `src/messaging/{bus,handlers}.ts`, `entrypoints/background.ts` | `tests/storage/messaging.test.ts` | `KB-02` §3 |
 | 心跳恢复、诊断更新与原子落库 | `src/messaging/tracking-handlers.ts`、`src/storage/repositories/session-repo.ts#withSessionWrite` | `tests/storage/tracking.test.ts`、`tests/core/tracker/session-controller.test.ts` | `KB-02` §3、`KB-04` §1 |
 | 关页与僵尸会话收口 | `src/messaging/tracking-lifecycle.ts`、`src/storage/repositories/session-repo.ts#reconcileStaleActiveSessions` | `tests/storage/tracking.test.ts` | `KB-02` §3、`KB-04` §1.7 |
-| 基础组件 / 三套主题 | `src/ui/primitives/*`, `src/ui/styles/*`, `src/hooks/use-dashboard-theme.ts` | `pnpm build` 与 Chromium 扩展验收 | `STD-04`, `REQ-001` |
+| 基础组件 / 三套主题 | `src/ui/primitives/*`, `src/ui/dashboard/ThemeControl.tsx`, `src/ui/styles/*`, `src/hooks/use-dashboard-theme.ts` | `tests/ui/primitives/primitives.test.tsx`、`pnpm build` | `STD-04`, `REQ-001`, `REQ-011` |
 | 页面 Shadow HUD & 理解度自评 | `src/ui/hud/ReadingHudRoot.tsx`, `entrypoints/content.tsx`, `src/ui/styles/shadow-ui.css` | `tests/ui/hud/ReadingHudRoot.test.tsx`、`tests/core/tracker/session-controller.test.ts` | `STD-04` §5.1, `KB-03` §6.4, `REQ-004` |
 | 页面辅助开关共享状态 | `src/messaging/inpage-controls.ts#createInPageControls` | `tests/messaging/content-handlers.test.ts` | `KB-02` §2–3, `REQ-004` |
 | 阅读时长与字数格式化 | `src/utils/format.ts` | `tests/utils/format.test.ts` | `REQ-004` |
 | 高亮尺、排版净化与 Pacer 引导层 | `src/ui/assist/*`、`src/hooks/use-{pacer-playback,ruler-height}.ts` | `tests/ui/assist/*.test.ts`、`tests/ui/hud/ReadingHudRoot.test.tsx` | `STD-04` §5.2, `REQ-006` |
 | 360px Popup 控制台与今日简报 | `src/ui/popup/*`, `src/hooks/use-popup-controller.ts`, `entrypoints/popup/*` | `tests/ui/popup/App.test.tsx`、`tests/storage/session-repo.test.ts` | `STD-04` §5.3, `KB-02` §3.2, `KB-04` §1.5, `REQ-005` |
 | 全屏看板与单篇时间轴 | `entrypoints/dashboard/{main,App}.tsx`、`src/ui/dashboard/{SessionDetailPanel,SessionReview,AttentionTimelineBar}.tsx` | `tests/ui/dashboard/*.test.tsx` | `KB-02` §3.2、`STD-04` §5.4、`REQ-007` |
-| 阅读偏好、站点规则与备份界面 | `src/ui/dashboard/settings/SettingsAndBackupTab.tsx`（`?tab=settings`） | `tests/ui/dashboard/App.test.tsx`、Chromium 扩展验收 | `KB-02` §3.2、`KB-04` §2–3、`REQ-008` |
+| 阅读偏好、站点规则与备份界面 | `src/ui/dashboard/settings/{SettingsAndBackupTab,BackupFileField}.tsx`（`?tab=settings`） | `tests/ui/dashboard/App.test.tsx`、Chromium 扩展验收 | `KB-02` §3.2、`KB-04` §2–3、`REQ-008`, `REQ-011` |

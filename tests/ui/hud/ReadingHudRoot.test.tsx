@@ -147,10 +147,8 @@ describe('in-page reading HUD', () => {
     const { container } = render(<ReadingHudRoot controller={controller} controls={controls} />);
     fireEvent.click(screen.getByRole('button', { expanded: false }));
     await act(async () => {
-      fireEvent.change(screen.getByRole('combobox', { name: '停靠位置' }), {
-        target: { value: 'top-right' },
-      });
-      fireEvent.click(screen.getByRole('checkbox', { name: '顶部进度条' }));
+      fireEvent.click(screen.getByRole('radio', { name: '右上' }));
+      fireEvent.click(screen.getByRole('switch', { name: '顶部进度条' }));
     });
     expect(chrome.runtime.sendMessage).toHaveBeenCalledWith({
       type: 'UPDATE_HUD_SETTINGS',

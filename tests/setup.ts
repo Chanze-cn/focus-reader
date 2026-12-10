@@ -136,6 +136,16 @@ function createChromeMock() {
   };
 }
 
+// jsdom 尚未实现 <dialog> 的模态 API，这里补齐最小行为供 ConfirmDialog 测试使用。
+if (typeof HTMLDialogElement !== 'undefined' && !HTMLDialogElement.prototype.showModal) {
+  HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
+    this.setAttribute('open', '');
+  };
+  HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement) {
+    this.removeAttribute('open');
+  };
+}
+
 beforeEach(() => {
   vi.stubGlobal('chrome', createChromeMock());
 });

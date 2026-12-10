@@ -1,14 +1,15 @@
 import type { ReactElement, ReactNode } from 'react';
-import { ExternalLink } from 'lucide-react';
+import { ExternalLink, Pause, Play, Star, ScanLine, Type, Gauge } from 'lucide-react';
 import type { InPageAssistState, LiveSessionSnapshot } from '@/types/domain';
 import type { InPageAssistPatch } from '@/types/messaging';
+import { SegmentedControl } from '@/ui/primitives/SegmentedControl';
 import { HUD_POSITIONS, type HudPosition } from '@/types/storage';
 import { formatDuration, formatEstimatedDuration, formatWordCount } from '@/utils/format';
 
 const ASSIST_OPTIONS = [
-  ['rulerEnabled', '高亮尺'],
-  ['cleanTypographyEnabled', '排版净化'],
-  ['pacerEnabled', 'Pacer'],
+  ['rulerEnabled', '高亮尺', ScanLine],
+  ['cleanTypographyEnabled', '排版净化', Type],
+  ['pacerEnabled', 'Pacer', Gauge],
 ] as const;
 
 const DOCK_LABELS: Record<HudPosition, string> = {
@@ -44,6 +45,7 @@ export function HudDetails({
   onOpenRating,
   onOpenDashboard,
 }: HudDetailsProps): ReactElement {
+  const TrackingIcon = snapshot.status === 'PAUSED' ? Play : Pause;
   return (
     <>
       <div className="fr-hud-overview">
@@ -71,45 +73,46 @@ export function HudDetails({
       </div>
 
       <div className="fr-hud-actions">
-        <button type="button" onClick={onToggleTracking}>
+        <button className="fr-hud-track-action" type="button" onClick={onToggleTracking}>
+          <TrackingIcon size={13} aria-hidden="true" />
           {snapshot.status === 'PAUSED' ? '继续统计' : '暂停统计'}
         </button>
         <button type="button" onClick={onOpenRating}>
+          <Star size={13} aria-hidden="true" />
           {snapshot.comprehensionScore === null ? '理解度自评' : '修改理解度'}
         </button>
       </div>
       <div className="fr-hud-actions" role="group" aria-label="阅读辅助偏好">
-        {ASSIST_OPTIONS.map(([key, label]) => (
+        {ASSIST_OPTIONS.map(([key, label, Icon]) => (
           <button
             key={key}
             type="button"
             aria-pressed={assist[key]}
             onClick={() => onAssistChange({ [key]: !assist[key] })}
           >
+            <Icon size={13} aria-hidden="true" />
             {label}
           </button>
         ))}
       </div>
       {assistOptions}
       <div className="fr-hud-options">
-        <label>
-          <input type="checkbox" checked={showTopProgressBar} onChange={onProgressBarToggle} />
-          顶部进度条
-        </label>
-        <select
-          aria-label="停靠位置"
-          value={position}
-          onChange={(event) => {
-            const next = HUD_POSITIONS.find((option) => option === event.currentTarget.value);
-            if (next) onDockChange(next);
-          }}
+        <button
+          type="button"
+          className="fr-mini-switch"
+          role="switch"
+          aria-checked={showTopProgressBar}
+          onClick={onProgressBarToggle}
         >
-          {HUD_POSITIONS.map((option) => (
-            <option key={option} value={option}>
-              {DOCK_LABELS[option]}
-            </option>
-          ))}
-        </select>
+          <span aria-hidden="true" />
+          顶部进度条
+        </button>
+        <SegmentedControl
+          label="停靠位置"
+          value={position}
+          options={HUD_POSITIONS.map((value) => ({ value, label: DOCK_LABELS[value] }))}
+          onChange={onDockChange}
+        />
       </div>
       <button className="fr-hud-dashboard" type="button" onClick={onOpenDashboard}>
         在看板中查看详情 <ExternalLink size={12} aria-hidden="true" />

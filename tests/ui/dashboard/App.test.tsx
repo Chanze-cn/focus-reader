@@ -15,6 +15,7 @@ import {
   updateSettings,
 } from '@/storage/settings-store';
 import { toDateKey } from '@/utils/date';
+import { shiftDateKey } from '@/core/analytics/reading-insights';
 import { attentionSlice, readingSession } from '../../fixtures/reading-records';
 
 vi.mock('react-dom/client', { spy: true });
@@ -50,11 +51,10 @@ describe('dashboard entry point', () => {
   it('should show onboarding, persist theme changes, and open reading preferences', async () => {
     render(<App />);
     expect(await screen.findByText('这个时段还没有阅读记录')).toBeDefined();
-    const theme = screen.getByRole('combobox', { name: '主题' });
-    fireEvent.change(theme, { target: { value: 'warm-paper' } });
+    fireEvent.click(screen.getByRole('radio', { name: '护眼暖纸' }));
     await waitFor(async () => expect((await getSettings()).theme).toBe('warm-paper'));
     expect(document.documentElement.dataset.theme).toBe('warm-paper');
-    fireEvent.change(theme, { target: { value: 'dark' } });
+    fireEvent.click(screen.getByRole('radio', { name: '静谧深色' }));
     await waitFor(async () => expect((await getSettings()).theme).toBe('dark'));
     expect(document.documentElement.dataset.theme).toBe('dark');
     fireEvent.click(screen.getByRole('link', { name: '设置与数据备份' }));
@@ -71,17 +71,17 @@ describe('dashboard entry point', () => {
     await updateSettings({ theme: 'warm-paper', rulerHeightPx: 84 });
     await waitFor(() => {
       expect(document.documentElement.dataset.theme).toBe('warm-paper');
-      expect(
-        (screen.getByRole('spinbutton', { name: '高亮尺高度' }) as HTMLInputElement).value,
-      ).toBe('84');
+      expect((screen.getByRole('slider', { name: '高亮尺高度' }) as HTMLInputElement).value).toBe(
+        '84',
+      );
     });
 
-    const confirmed = vi.spyOn(window, 'confirm').mockReturnValue(false);
     const reset = screen.getByRole('button', { name: '恢复默认设置' });
     fireEvent.click(reset);
     expect((await getSettings()).baselineWpm).toBe(360);
-    confirmed.mockReturnValue(true);
+    fireEvent.click(screen.getByRole('button', { name: '取消' }));
     fireEvent.click(reset);
+    fireEvent.click(screen.getByRole('button', { name: '确认恢复' }));
     expect(await screen.findByText('已恢复默认设置。')).toBeDefined();
     await expect(getSettings()).resolves.toEqual(DEFAULT_USER_SETTINGS);
   });
@@ -102,9 +102,7 @@ describe('dashboard entry point', () => {
     fireEvent.click(add);
     const edit = await screen.findByRole('button', { name: '编辑 ' + wildcard });
     fireEvent.click(edit);
-    fireEvent.change(screen.getByRole('combobox', { name: '名单类型' }), {
-      target: { value: 'BLOCK' },
-    });
+    fireEvent.click(screen.getByRole('radio', { name: '黑名单' }));
     fireEvent.change(screen.getByRole('textbox', { name: '备注' }), {
       target: { value: '暂时停用' },
     });
@@ -123,11 +121,25 @@ describe('dashboard entry point', () => {
   });
 
   it('should show trends, change range, and navigate to diagnostics with that range', async () => {
-    await seedSession('report');
+    const dateKey = await seedSession('report');
     render(<App />);
     expect(await screen.findByRole('heading', { name: '阅读速度趋势' })).toBeDefined();
     expect(screen.getByText('周期内 EWPM 中位数')).toBeDefined();
     expect(await screen.findByRole('heading', { name: '专注日历' })).toBeDefined();
+    const calendarDay = (key: string) =>
+      document.querySelector<HTMLButtonElement>(`[data-calendar-day="${key}"]`)!;
+    await waitFor(() => expect(calendarDay(dateKey)).not.toBeNull());
+    const day = calendarDay(dateKey);
+    const previous = shiftDateKey(dateKey, -1);
+    fireEvent.click(day);
+    expect(day.getAttribute('aria-pressed')).toBe('true');
+    expect(day.tabIndex).toBe(0);
+    expect(screen.getByText(new RegExp(`^${dateKey} · 专注 .* · 分心`))).toBeDefined();
+    fireEvent.keyDown(day, { key: 'ArrowUp' });
+    const before = calendarDay(previous);
+    expect(before.getAttribute('aria-pressed')).toBe('true');
+    expect(document.activeElement).toBe(before);
+    expect(screen.getByText(new RegExp(`^${previous} · 专注`))).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: '近 7 天' }));
     expect(window.location.search).toContain('range=7');
     expect(await screen.findByRole('heading', { name: '累计有效阅读字数' })).toBeDefined();

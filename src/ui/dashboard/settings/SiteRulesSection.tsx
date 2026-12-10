@@ -1,3 +1,5 @@
+import { SegmentedControl } from '@/ui/primitives/SegmentedControl';
+import { AlertBanner } from '@/ui/primitives/AlertBanner';
 import { useEffect, useState, type FormEvent, type ReactElement } from 'react';
 import { isValidSiteRulePattern } from '@/core/site-rules/rule-matcher';
 import {
@@ -9,7 +11,7 @@ import {
 import type { SiteRule, SiteRulePolicy } from '@/types/storage';
 import { Button } from '@/ui/primitives/Button';
 import { Card } from '@/ui/primitives/Card';
-import { SelectPreference, SETTINGS_INPUT } from './PreferenceFields';
+import { SETTINGS_INPUT } from './PreferenceFields';
 
 const POLICIES = [
   { value: 'FORCE_ALLOW', label: '白名单' },
@@ -130,7 +132,7 @@ export function SiteRulesSection(): ReactElement {
                 }
               />
             </label>
-            <SelectPreference
+            <SegmentedControl
               label="名单类型"
               value={draft.policy}
               options={POLICIES}
@@ -161,11 +163,7 @@ export function SiteRulesSection(): ReactElement {
           </div>
         </fieldset>
       </form>
-      {error && (
-        <p role="alert" className="text-sm text-fr-secondary">
-          {error}
-        </p>
-      )}
+      {error && <AlertBanner tone="warning">{error}</AlertBanner>}
       <label className="block max-w-md space-y-1.5 text-sm font-medium">
         <span className="block">搜索规则</span>
         <input
