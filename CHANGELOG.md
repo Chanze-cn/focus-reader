@@ -8,6 +8,11 @@ alongside Chromium Manifest V3 version constraints (see [`docs/standards/07-vers
 
 ## [Unreleased]
 
+## [0.0.5] - 2026-12-10
+
+### Added
+- **ui**: adapt HUD, Pacer, Popup, and Dashboard for dynamic content [REQ-014]
+
 ## [0.0.4] - 2026-12-10
 
 ### Added

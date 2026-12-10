@@ -121,4 +121,4 @@ export type ManualTrackingAction = 'START' | 'PAUSE' | 'RESUME' | 'STOP' | 'RESC
 - [x] 已同步更新 `docs/knowledge/00-AI-CHEATSHEET.md`（若新增消息动作或 UI 规格）。
 - [x] 已在 `docs/knowledge/dev-logs/REQ-014-dev-log.md` 写入带标准 YAML `exported_entrypoints` 头部的交接日志。
 - [x] 已将本文档顶部 `status` 及 `docs/requirements/REQ-INDEX.md` 状态更新为 `DONE`。
-- [ ] 已按 `docs/standards/07-versioning-and-release.md` 在隔离 Worktree 内提交并运行 `pnpm version:suggest`，向用户呈报「合入 `main` 与版本号确认单」，仅在获批后合入 `main` 并清理 Worktree。
+- [x] 已按 `docs/standards/07-versioning-and-release.md` 在隔离 Worktree 内提交并运行 `pnpm version:suggest`，向用户呈报「合入 `main` 与版本号确认单」，仅在获批后合入 `main` 并清理 Worktree。
